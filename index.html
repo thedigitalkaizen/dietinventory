@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <!--
-  DIET PANTRY — weekly grocery inventory + price tracker (single file, no backend)
-  ===========================================================================
+  DIET PANTRY: diet plan builder + grocery inventory + price tracker (single file, no backend)
+  ===========================================================================================
   DEPLOY ON GITHUB PAGES (free):
     1. Create a public repo (e.g. "dietinventory") on github.com.
     2. Upload this index.html (and the small sw.js next to it, which makes the
@@ -10,394 +10,519 @@
     4. Wait ~1 minute. Your app is at https://<your-username>.github.io/<repo-name>/
     5. On your phone, open that link in Chrome → ⋮ menu → "Add to Home screen".
   DATA: everything is stored in this browser's localStorage on your phone.
-        Clearing site data deletes it — use Budget → "Export backup" now and then.
+        Clearing site data deletes it. Use Settings → "Export backup" now and then.
   OFFLINE: after the first visit, sw.js caches the page so it opens without internet.
-           (If sw.js is missing, the app still works, just not offline.)
 -->
 <html lang="en-IN">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0f1211">
+<meta name="theme-color" content="#4573e3">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Diet Pantry</title>
 <style>
 :root{
-  --bg:#0f1211;--card:#171b1a;--card2:#1d2220;--line:#262d2a;--text:#e6ebe8;--mute:#8b9691;
-  --acc:#62c08c;--acc-ink:#0b1a12;--warn:#e2b54e;--bad:#e2675e;--r:12px;
+  --bg:#eef2f8;--card:#fff;--ink:#1c2442;--ink2:#46506e;--mute:#8d96ad;--line:#e9edf4;--track:#e6ebf3;
+  --blue:#3f6fe2;--blueSoft:#e8effd;--green:#2a9d63;--greenSoft:#e3f5eb;--warn:#c98410;--warnSoft:#fdf1da;
+  --bad:#dc4d5c;--badSoft:#fde7ea;--tile1:#dff6e8;--tile2:#c5ecd6;--tileInk:#2a9d63;
+  --hero:linear-gradient(165deg,#3e6ee0 0%,#5a90ea 48%,#a9e2c6 100%);
+  --shadow:0 8px 24px rgba(36,56,110,.07);--r:22px;
+}
+[data-theme=dark]{
+  --bg:#0e1320;--card:#171f30;--ink:#e9edf7;--ink2:#b9c1d6;--mute:#8590a8;--line:#253048;--track:#26314a;
+  --blueSoft:#1f2c4d;--greenSoft:#183528;--warnSoft:#3a2e14;--badSoft:#3d1d24;--tile1:#1d3a2c;--tile2:#1a3326;--tileInk:#6fd3a0;
+  --hero:linear-gradient(165deg,#22408c 0%,#2a5aa6 50%,#2a6a58 100%);--shadow:0 8px 24px rgba(0,0,0,.25);
 }
 *{box-sizing:border-box;margin:0}
-html{-webkit-text-size-adjust:100%}
-body{background:var(--bg);color:var(--text);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding-bottom:calc(72px + env(safe-area-inset-bottom))}
+html{-webkit-text-size-adjust:100%;background:var(--bg)}
+body{background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;min-height:100vh}
 button,input,select,textarea{font:inherit;color:inherit}
-button{cursor:pointer;border:0;background:none}
-.wrap{max-width:1120px;margin:0 auto;padding:16px 14px}
-header.top{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:14px}
-header.top h1{font-size:19px;font-weight:650;letter-spacing:-.01em}
-header.top .sub{color:var(--mute);font-size:13px}
-.grid{display:grid;gap:16px}
-.grid>main,.grid>aside{min-width:0}
-@media(min-width:920px){
-  .grid{grid-template-columns:1fr 330px;align-items:start}
-  aside.plan{display:block!important;position:sticky;top:16px}
-  nav.tabs button[data-tab=plan]{display:none}
-  body{padding-bottom:0}
-  nav.tabs{position:static!important;border:1px solid var(--line)!important;border-radius:var(--r);margin-bottom:14px;padding:4px!important}
-}
+button{cursor:pointer;border:0;background:none;-webkit-tap-highlight-color:transparent}
+svg.i{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.app{max-width:520px;margin:0 auto;padding-bottom:calc(104px + env(safe-area-inset-bottom));position:relative}
 section.view{display:none}
 section.view.on{display:block}
-aside.plan{display:none}
-.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:14px}
-.card+.card{margin-top:12px}
-h2{font-size:15px;font-weight:600;margin-bottom:10px}
-h3{font-size:13px;font-weight:600;color:var(--mute);margin:14px 0 8px}
-.row{display:flex;align-items:center;gap:8px}
+
+/* hero */
+.hero{background:var(--hero);color:#fff;padding:calc(18px + env(safe-area-inset-top)) 20px 92px;border-radius:0 0 30px 30px}
+.hero.short{padding-bottom:70px}
+.hero .top{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.pill-glass{background:rgba(255,255,255,.2);border:1px solid rgba(255,255,255,.28);color:#fff;border-radius:99px;padding:4px 11px;font-size:12.5px;display:inline-flex;align-items:center;gap:6px}
+.avatar{width:40px;height:40px;border-radius:50%;background:rgba(255,255,255,.25);border:2px solid rgba(255,255,255,.6);display:grid;place-items:center;font-weight:700;color:#fff}
+.hero h1{font-size:23px;font-weight:700;margin-top:18px;letter-spacing:-.01em}
+.hero h1 span{font-weight:400;display:block;font-size:19px;opacity:.92}
+.hero .center{text-align:center;font-weight:600}
+.glass{margin-top:18px;background:rgba(255,255,255,.88);color:var(--ink);border-radius:16px;padding:10px 10px 10px 12px;display:flex;align-items:center;gap:12px}
+[data-theme=dark] .glass{background:rgba(23,31,48,.85)}
+.overlap{margin:-72px 16px 0;position:relative}
+.hero.short + .overlap{margin-top:-52px}
+.pad{padding:0 16px}
+
+/* cards */
+.card{background:var(--card);border-radius:var(--r);padding:16px;box-shadow:var(--shadow)}
+.card+.card,.mt{margin-top:14px}
+.sec{display:flex;align-items:center;justify-content:space-between;margin:24px 20px 12px}
+.sec h2{font-size:18px;font-weight:650;letter-spacing:-.01em}
+.link{color:var(--blue);font-size:14px;font-weight:550}
+.row{display:flex;align-items:center;gap:10px}
 .between{justify-content:space-between}
 .wrapf{flex-wrap:wrap}
+.grow{flex:1;min-width:0}
 .mute{color:var(--mute)}
 .small{font-size:13px}
+.tiny{font-size:12px}
 .num{font-variant-numeric:tabular-nums}
-.btn{background:var(--card2);border:1px solid var(--line);border-radius:9px;padding:8px 12px;font-size:14px;white-space:nowrap}
-.btn:active{transform:translateY(1px)}
-.btn.pri{background:var(--acc);border-color:var(--acc);color:var(--acc-ink);font-weight:600}
-.btn.sm{padding:5px 9px;font-size:13px}
-.btn.danger{color:var(--bad)}
-.btn.full{width:100%}
-.chips{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;margin-bottom:10px;scrollbar-width:none}
-.chip{flex:none;padding:5px 11px;border-radius:99px;border:1px solid var(--line);font-size:13px;color:var(--mute)}
-.chip.on{background:var(--text);color:var(--bg);border-color:var(--text)}
-.dot{width:10px;height:10px;border-radius:50%;flex:none}
-.ok{background:var(--acc)}.low{background:var(--warn)}.out{background:var(--bad)}
-.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}
-.stat{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:10px 12px}
-.stat b{display:block;font-size:20px;font-weight:650}
-.stat span{font-size:12px;color:var(--mute)}
-.item{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center;padding:11px 0;border-top:1px solid var(--line)}
-.item:first-child{border-top:0}
-.item .name{font-weight:550}
-.item .meta{font-size:12.5px;color:var(--mute)}
-.item .acts{display:flex;gap:6px;grid-column:2/4;flex-wrap:wrap}
-.tag{display:inline-block;font-size:11.5px;padding:1px 7px;border-radius:6px;background:var(--card2);color:var(--mute);border:1px solid var(--line)}
-.tag.bad{color:var(--bad);border-color:#4a2a27}
-.tag.warn{color:var(--warn);border-color:#4a3f22}
-.tag.good{color:var(--acc);border-color:#21402f}
-.empty{color:var(--mute);text-align:center;padding:22px 8px;font-size:14px}
-table{width:100%;border-collapse:collapse;font-size:13.5px}
-td,th{padding:6px 4px;text-align:left;border-top:1px solid var(--line)}
-th{font-weight:500;color:var(--mute);font-size:12px;border-top:0}
-td.r,th.r{text-align:right}
-.pitem{padding:12px 0;border-top:1px solid var(--line)}
-.pitem:first-child{border-top:0}
-.alert{border-left:3px solid var(--bad);background:#24191a;padding:9px 11px;border-radius:8px;font-size:13.5px;margin-bottom:6px}
-.li{display:grid;grid-template-columns:auto 1fr auto auto;gap:10px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
-.li:first-child{border-top:0}
-.li input[type=checkbox]{width:22px;height:22px;accent-color:var(--acc)}
-.li.done .lname{text-decoration:line-through;color:var(--mute)}
-.li .price{width:78px;text-align:right}
-.big{font-size:28px;font-weight:700;letter-spacing:-.02em}
-.bar{height:10px;background:var(--card2);border-radius:99px;overflow:hidden;border:1px solid var(--line)}
-.bar i{display:block;height:100%;background:var(--acc);border-radius:99px}
-.chart .crow{display:grid;grid-template-columns:96px 1fr 64px;gap:8px;align-items:center;font-size:13px;margin:7px 0}
-.chart .track{height:18px;background:var(--card2);border-radius:5px;overflow:hidden}
-.chart .track i{display:block;height:100%;border-radius:5px}
-input.f,select.f,textarea.f{width:100%;background:var(--bg);border:1px solid var(--line);border-radius:9px;padding:9px 10px;font-size:16px}
-textarea.f{min-height:300px;font-family:ui-monospace,Consolas,monospace;font-size:13px}
-label.l{display:block;font-size:12.5px;color:var(--mute);margin:10px 0 4px}
+.b{font-weight:650}
+.ellip{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hscroll{display:flex;gap:12px;overflow-x:auto;padding:4px 16px 12px;scroll-snap-type:x mandatory;scrollbar-width:none}
+.hscroll::-webkit-scrollbar{display:none}
+.hscroll>*{scroll-snap-align:start;flex:none}
+
+.tile{width:44px;height:44px;border-radius:13px;display:grid;place-items:center;background:linear-gradient(135deg,var(--tile1),var(--tile2));color:var(--tileInk);flex:none}
+.tile.sm{width:36px;height:36px;border-radius:11px}
+.tile.blue{background:linear-gradient(135deg,#e3ecff,#cbdbff);color:var(--blue)}
+.tile.yellow{background:linear-gradient(135deg,#fbf3c9,#f2e49a);color:#8a6d00}
+.tile.pink{background:linear-gradient(135deg,#fde4ec,#f7c8d8);color:#c03a6b}
+.tile.orange{background:linear-gradient(135deg,#ffe8d6,#ffd0ad);color:#c25a12}
+.tile.brown{background:linear-gradient(135deg,#f3e6d8,#e5cfb5);color:#7a5430}
+.tile.grey{background:linear-gradient(135deg,#eceff5,#dde2eb);color:#5d6680}
+[data-theme=dark] .tile.blue,[data-theme=dark] .tile.yellow,[data-theme=dark] .tile.pink,[data-theme=dark] .tile.orange,[data-theme=dark] .tile.brown,[data-theme=dark] .tile.grey{filter:brightness(.55) saturate(1.3)}
+
+.tag{display:inline-flex;align-items:center;gap:4px;font-size:12px;padding:3px 10px;border-radius:99px;font-weight:550;white-space:nowrap}
+.tag.green{background:var(--greenSoft);color:var(--green)}
+.tag.blue{background:var(--blueSoft);color:var(--blue)}
+.tag.warn{background:var(--warnSoft);color:var(--warn)}
+.tag.bad{background:var(--badSoft);color:var(--bad)}
+.tag.grey{background:var(--track);color:var(--ink2)}
+
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;background:var(--blueSoft);color:var(--blue);border-radius:12px;padding:9px 14px;font-size:14px;font-weight:600;white-space:nowrap}
+.btn.pri{background:var(--blue);color:#fff}
+.btn.ghost{background:transparent;color:var(--ink2);border:1px solid var(--line)}
+.btn.danger{background:var(--badSoft);color:var(--bad)}
+.btn.sm{padding:6px 11px;font-size:13px;border-radius:10px}
+.btn.full{width:100%;padding:13px}
+.btn:active{transform:scale(.98)}
+.btn[disabled]{opacity:.4;pointer-events:none}
+.iconbtn{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;color:var(--mute)}
+.iconbtn:active{background:var(--track)}
+
+/* ring */
+.ring{position:relative;flex:none}
+.ring svg{width:100%;height:100%;display:block}
+.ring-in{position:absolute;inset:0;display:grid;place-items:center;text-align:center;line-height:1.15}
+.ring-in b{font-size:26px;font-weight:700;letter-spacing:-.02em}
+.ring-in small{display:block;color:var(--mute);font-size:12.5px}
+.hero .ring-in b{font-size:40px;color:#fff}
+.hero .ring-in small{color:rgba(255,255,255,.85);font-size:14px}
+
+/* progress */
+.bar{height:6px;background:var(--track);border-radius:99px;overflow:hidden}
+.bar i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,var(--blue),#7fb0ff)}
+.bar.green i{background:linear-gradient(90deg,#2a9d63,#8fe0b8)}
+.bar.warn i{background:linear-gradient(90deg,#d99417,#f6cd6b)}
+.bar.bad i{background:linear-gradient(90deg,#dc4d5c,#f39aa4)}
+
+/* mini cards (horizontal) */
+.mini{width:170px;background:var(--card);border-radius:20px;padding:14px;box-shadow:var(--shadow);display:flex;flex-direction:column;gap:10px}
+.mini .t{font-weight:650;font-size:14.5px}
+.macro3{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.macro{background:var(--card);border-radius:18px;padding:12px;box-shadow:var(--shadow)}
+.macro .v{font-weight:700;font-size:16px;margin:8px 0 6px}
+
+/* lists */
+.li{display:flex;align-items:center;gap:12px;padding:12px 0;border-top:1px solid var(--line)}
+.li:first-child{border-top:0;padding-top:2px}
+.li:last-child{padding-bottom:2px}
+.listcard{background:var(--card);border-radius:18px;padding:12px 14px;box-shadow:var(--shadow);display:flex;align-items:center;gap:12px}
+.listcard+.listcard{margin-top:10px}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:2px 16px 12px;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chip{flex:none;padding:7px 14px;border-radius:99px;background:var(--card);font-size:13px;color:var(--ink2);box-shadow:var(--shadow);font-weight:550}
+.chip.on{background:var(--blue);color:#fff}
+.stats3{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.stat{background:var(--card);border-radius:18px;padding:12px;box-shadow:var(--shadow)}
+.stat b{display:block;font-size:20px;font-weight:700;margin-top:6px}
+.stat span{font-size:12.5px;color:var(--mute)}
+.dot{width:8px;height:8px;border-radius:50%;display:inline-block}
+.dot.ok{background:var(--green)}.dot.low{background:#e0a325}.dot.out{background:var(--bad)}
+.empty{color:var(--mute);text-align:center;padding:22px 10px;font-size:14px}
+
+/* meals */
+.meal{background:var(--card);border-radius:var(--r);box-shadow:var(--shadow);padding:14px 14px 8px}
+.meal+.meal{margin-top:12px}
+.meal .head{display:flex;align-items:center;gap:12px;margin-bottom:6px}
+.food{display:flex;align-items:center;gap:10px;padding:9px 0;border-top:1px solid var(--line)}
+.food .nm{flex:1;min-width:0}
+.food .nm div:first-child{font-weight:550;font-size:14px}
+.step{display:flex;align-items:center;background:var(--track);border-radius:10px}
+.step button{width:30px;height:30px;display:grid;place-items:center;color:var(--ink2);font-size:17px;font-weight:600}
+.step span{min-width:52px;text-align:center;font-size:13px;font-weight:600}
+.addfood{display:flex;align-items:center;gap:6px;color:var(--blue);font-weight:600;font-size:14px;padding:10px 0 6px;border-top:1px solid var(--line);width:100%}
+.note{font-size:12.5px;color:var(--mute);padding:6px 0 4px;font-style:italic}
+
+/* checklist */
+.check{width:26px;height:26px;border-radius:8px;border:2px solid var(--line);display:grid;place-items:center;flex:none;color:#fff}
+.check.on{background:var(--green);border-color:var(--green)}
+.done .t{text-decoration:line-through;color:var(--mute)}
+input.price{width:84px;text-align:right;background:var(--track);border:0;border-radius:10px;padding:8px 10px;font-size:15px}
+
+/* chart */
+.chart svg{width:100%;display:block}
+.crow{display:grid;grid-template-columns:104px 1fr 62px;gap:10px;align-items:center;font-size:13px;margin:9px 0}
+
+/* forms / sheets */
+dialog{border:0;padding:0;background:var(--card);color:var(--ink);width:100%;max-width:520px;max-height:88vh;margin:auto auto 0;border-radius:26px 26px 0 0;box-shadow:0 -10px 40px rgba(0,0,0,.2)}
+dialog[open]{animation:up .22s ease-out}
+@keyframes up{from{transform:translateY(40px);opacity:.4}to{transform:none;opacity:1}}
+@media(min-width:600px){dialog{margin:auto;border-radius:26px}}
+dialog::backdrop{background:rgba(15,22,45,.45)}
+dialog form,.sheet{padding:10px 20px calc(20px + env(safe-area-inset-bottom))}
+.grab{width:42px;height:5px;border-radius:9px;background:var(--line);margin:0 auto 12px}
+dialog h2{font-size:19px;font-weight:700;margin-bottom:4px}
+label.l{display:block;font-size:12.5px;color:var(--mute);margin:12px 0 5px;font-weight:550}
+.f{width:100%;background:var(--track);border:1.5px solid transparent;border-radius:12px;padding:11px 12px;font-size:16px;outline:0}
+.f:focus{border-color:var(--blue);background:var(--card)}
+textarea.f{min-height:220px;font-size:14px;line-height:1.5}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-dialog{background:var(--card);color:var(--text);border:1px solid var(--line);border-radius:16px;padding:18px;width:min(440px,calc(100% - 24px));max-height:calc(100% - 24px)}
-dialog::backdrop{background:rgba(0,0,0,.6)}
-dialog h2{font-size:17px}
-.dacts{display:flex;gap:8px;justify-content:flex-end;margin-top:16px}
-nav.tabs{position:fixed;left:0;right:0;bottom:0;z-index:5;display:flex;background:var(--card);border-top:1px solid var(--line);padding:6px 6px calc(6px + env(safe-area-inset-bottom))}
-nav.tabs button{flex:1;padding:8px 2px;border-radius:9px;font-size:12.5px;color:var(--mute);display:flex;flex-direction:column;align-items:center;gap:3px}
-nav.tabs button svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-nav.tabs button.on{color:var(--text);background:var(--card2)}
-nav.tabs .badge{font-size:10px;background:var(--warn);color:#1a1405;border-radius:99px;padding:0 5px;margin-left:2px;font-weight:700}
-.plan-body .meal{padding:9px 0;border-top:1px solid var(--line)}
-.plan-body .meal:first-child{border-top:0}
-.plan-body .when{font-size:12px;color:var(--acc);font-weight:600}
-.plan-body ul{padding-left:18px;margin-top:3px}
-.plan-body li{margin:2px 0}
-.plan-body p{margin:3px 0}
-.toast{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--text);color:var(--bg);padding:9px 16px;border-radius:10px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:20}
-.toast.on{opacity:1}
+.three{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+.dacts{display:flex;gap:10px;margin-top:18px}
+.dacts .btn{flex:1;padding:12px}
+.switch{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;border-top:1px solid var(--line)}
+.switch input{width:46px;height:26px;appearance:none;background:var(--track);border-radius:99px;position:relative;transition:.2s;flex:none}
+.switch input::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:.2s;box-shadow:0 1px 3px rgba(0,0,0,.2)}
+.switch input:checked{background:var(--blue)}
+.switch input:checked::after{left:23px}
+.pickrow{display:flex;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--line);width:100%;text-align:left}
+.picklist{max-height:46vh;overflow-y:auto;margin-top:8px}
+
+/* nav */
+nav.tabs{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(12px + env(safe-area-inset-bottom));width:calc(100% - 28px);max-width:492px;z-index:10;display:flex;justify-content:space-around;background:var(--card);border-radius:22px;padding:8px;box-shadow:0 10px 30px rgba(30,50,110,.16)}
+nav.tabs button{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 0;color:var(--mute);font-size:11px;font-weight:600;position:relative}
+nav.tabs button svg{width:22px;height:22px}
+nav.tabs button.on{color:var(--blue)}
+nav.tabs .badge{position:absolute;top:2px;left:calc(50% + 6px);background:var(--bad);color:#fff;font-size:10px;border-radius:99px;padding:0 5px;line-height:16px;font-weight:700}
+.toast{position:fixed;left:50%;bottom:calc(96px + env(safe-area-inset-bottom));transform:translateX(-50%) translateY(10px);background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:14px;font-size:14px;opacity:0;transition:.2s;pointer-events:none;z-index:30;max-width:calc(100% - 40px);text-align:center}
+.toast.on{opacity:1;transform:translateX(-50%)}
+.banner{display:flex;gap:12px;align-items:center;background:var(--blueSoft);border-radius:18px;padding:12px 14px;color:var(--ink)}
+.alert{display:flex;gap:10px;align-items:center;background:var(--badSoft);border-radius:16px;padding:10px 12px;font-size:13.5px}
+.alert+.alert{margin-top:8px}
 </style>
 </head>
 <body>
-<div class="wrap">
-  <header class="top">
-    <h1>Diet Pantry</h1>
-    <span class="sub" id="hdrDate"></span>
-  </header>
+<div class="app">
 
-  <nav class="tabs" id="tabs">
-    <button data-tab="stock" class="on"><svg viewBox="0 0 24 24"><path d="M3 7l9-4 9 4-9 4-9-4z"/><path d="M3 7v10l9 4 9-4V7"/><path d="M12 11v10"/></svg>Stock</button>
-    <button data-tab="list"><svg viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2"/></svg><span>List<span id="listBadge"></span></span></button>
-    <button data-tab="prices"><svg viewBox="0 0 24 24"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg>Prices</button>
-    <button data-tab="budget"><svg viewBox="0 0 24 24"><rect x="3" y="12" width="4" height="8"/><rect x="10" y="7" width="4" height="13"/><rect x="17" y="3" width="4" height="17"/></svg>Budget</button>
-    <button data-tab="plan"><svg viewBox="0 0 24 24"><path d="M5 3h11l3 3v15H5z"/><path d="M9 9h6M9 13h6M9 17h4"/></svg>Plan</button>
-  </nav>
+<!-- ================= HOME ================= -->
+<section class="view on" id="v-home"></section>
+<!-- ================= PLAN ================= -->
+<section class="view" id="v-plan"></section>
+<!-- ================= STOCK ================= -->
+<section class="view" id="v-stock"></section>
+<!-- ================= LIST ================= -->
+<section class="view" id="v-list"></section>
+<!-- ================= BUDGET ================= -->
+<section class="view" id="v-budget"></section>
 
-  <div class="grid">
-    <main>
-      <!-- STOCK -->
-      <section class="view on" id="v-stock">
-        <div class="stats" id="stockStats"></div>
-        <div class="card">
-          <div class="row between" style="margin-bottom:10px">
-            <h2 style="margin:0">Inventory</h2>
-            <button class="btn pri sm" data-act="add">+ Add item</button>
-          </div>
-          <div class="chips" id="catChips"></div>
-          <div id="stockList"></div>
-        </div>
-      </section>
-
-      <!-- SHOPPING LIST -->
-      <section class="view" id="v-list">
-        <div class="card">
-          <div class="row between">
-            <div><div class="mute small">Estimated cost</div><div class="big num" id="listEst">₹0</div></div>
-            <div style="text-align:right"><div class="mute small">Left after trip</div><div class="num" id="listAfter" style="font-weight:600;font-size:17px"></div></div>
-          </div>
-          <div class="row wrapf" style="margin-top:12px">
-            <button class="btn sm" data-act="listRefresh">Refill from low stock</button>
-            <button class="btn sm" data-act="listAdd">+ Extra item</button>
-            <button class="btn sm danger" data-act="listClear" style="margin-left:auto">Clear</button>
-          </div>
-        </div>
-        <div class="card">
-          <div class="mute small" style="margin-bottom:4px">Tick as you shop. The price box is what you actually paid (pre-filled with the estimate).</div>
-          <div id="shopList"></div>
-          <button class="btn pri full" data-act="listDone" id="listDoneBtn" style="margin-top:12px">Done shopping: add ticked items to stock</button>
-        </div>
-      </section>
-
-      <!-- PRICES -->
-      <section class="view" id="v-prices">
-        <div class="card" id="priceAlerts"></div>
-        <div class="card">
-          <h2>Price history <span class="mute small">(last 3 buys, ₹ per kg / litre / piece)</span></h2>
-          <div id="priceList"></div>
-        </div>
-      </section>
-
-      <!-- BUDGET -->
-      <section class="view" id="v-budget">
-        <div class="card">
-          <div class="row between">
-            <button class="btn sm" data-act="monPrev" aria-label="Previous month">‹</button>
-            <b id="monLabel"></b>
-            <button class="btn sm" data-act="monNext" aria-label="Next month">›</button>
-          </div>
-          <div class="stats" style="margin:14px 0 10px">
-            <div class="stat"><span>Budget</span><b class="num" id="bBudget"></b></div>
-            <div class="stat"><span>Spent</span><b class="num" id="bSpent"></b></div>
-            <div class="stat"><span>Remaining</span><b class="num" id="bLeft"></b></div>
-          </div>
-          <div class="bar"><i id="bBar"></i></div>
-          <div class="mute small" id="bPace" style="margin-top:8px"></div>
-        </div>
-        <div class="card">
-          <h2>Spend by category</h2>
-          <div class="chart" id="catChart"></div>
-        </div>
-        <div class="card" id="expiryCard"></div>
-        <div class="card">
-          <h2>Settings &amp; backup</h2>
-          <label class="l" for="budgetInput">Monthly budget (₹)</label>
-          <div class="row"><input class="f num" id="budgetInput" type="number" inputmode="numeric" min="0" step="100"><button class="btn" data-act="saveBudget">Save</button></div>
-          <div class="row wrapf" style="margin-top:14px">
-            <button class="btn sm" data-act="export">Export backup</button>
-            <button class="btn sm" data-act="import">Import backup</button>
-            <button class="btn sm danger" data-act="reset" style="margin-left:auto">Erase all data</button>
-          </div>
-          <input type="file" id="importFile" accept="application/json,.json" hidden>
-        </div>
-      </section>
-
-      <!-- PLAN (mobile tab) -->
-      <section class="view" id="v-plan"></section>
-    </main>
-
-    <aside class="plan" id="planAside"></aside>
-  </div>
 </div>
 
-<!-- Add / restock / edit item -->
-<dialog id="dItem">
-  <form method="dialog" id="fItem">
-    <h2 id="dItemTitle">Add item</h2>
-    <label class="l" for="iName">Name</label>
-    <input class="f" id="iName" list="nameList" required autocomplete="off" placeholder="e.g. Eggs, Chicken breast, Oats">
-    <div class="two">
-      <div><label class="l" for="iCat">Category</label><select class="f" id="iCat"></select></div>
-      <div><label class="l" for="iUnit">Unit</label><select class="f" id="iUnit"><option value="kg">kg</option><option value="g">g</option><option value="pieces">pieces</option><option value="litre">litre</option></select></div>
-    </div>
-    <div class="two">
-      <div><label class="l" for="iQty" id="iQtyLbl">Quantity bought</label><input class="f num" id="iQty" type="number" inputmode="decimal" min="0" step="any" required></div>
-      <div id="iPriceWrap"><label class="l" for="iPrice">Price paid (₹, total)</label><input class="f num" id="iPrice" type="number" inputmode="decimal" min="0" step="any" placeholder="optional"></div>
-    </div>
-    <div class="two">
-      <div id="iDateWrap"><label class="l" for="iDate">Purchase date</label><input class="f" id="iDate" type="date"></div>
-      <div><label class="l" for="iExp">Expiry date</label><input class="f" id="iExp" type="date"></div>
-    </div>
-    <label class="l" for="iMin">Mark "running low" at or below</label>
-    <input class="f num" id="iMin" type="number" inputmode="decimal" min="0" step="any">
-    <div class="dacts">
-      <button type="button" class="btn danger" id="iDelete" style="margin-right:auto" hidden>Delete</button>
-      <button type="button" class="btn" data-close>Cancel</button>
-      <button type="submit" class="btn pri" id="iSubmit">Save</button>
-    </div>
-  </form>
-</dialog>
+<nav class="tabs" id="tabs">
+  <button data-tab="home" class="on" aria-label="Home"></button>
+  <button data-tab="plan" aria-label="Plan"></button>
+  <button data-tab="stock" aria-label="Stock"></button>
+  <button data-tab="list" aria-label="List"></button>
+  <button data-tab="budget" aria-label="Budget"></button>
+</nav>
 
-<!-- Use amount -->
-<dialog id="dUse">
-  <form method="dialog" id="fUse">
-    <h2 id="dUseTitle">Use</h2>
-    <p class="mute small" id="dUseHave"></p>
-    <label class="l" for="uQty" id="uLbl">Amount used</label>
-    <input class="f num" id="uQty" type="number" inputmode="decimal" min="0" step="any" required>
-    <div class="dacts">
-      <button type="button" class="btn" data-close>Cancel</button>
-      <button type="submit" class="btn pri">Use</button>
-    </div>
-  </form>
-</dialog>
+<!-- ===== Sheets ===== -->
+<dialog id="dItem"><form method="dialog" id="fItem"><div class="grab"></div>
+  <h2 id="dItemTitle">Add item</h2>
+  <label class="l" for="iName">Name</label>
+  <input class="f" id="iName" list="nameList" required autocomplete="off" placeholder="e.g. Eggs, Chicken breast, Oats">
+  <div class="two">
+    <div><label class="l" for="iCat">Category</label><select class="f" id="iCat"></select></div>
+    <div><label class="l" for="iUnit">Unit</label><select class="f" id="iUnit"><option value="kg">kg</option><option value="g">g</option><option value="pieces">pieces</option><option value="litre">litre</option></select></div>
+  </div>
+  <div class="two">
+    <div><label class="l" for="iQty" id="iQtyLbl">Quantity bought</label><input class="f num" id="iQty" type="number" inputmode="decimal" min="0" step="any" required></div>
+    <div id="iPriceWrap"><label class="l" for="iPrice">Price paid (₹ total)</label><input class="f num" id="iPrice" type="number" inputmode="decimal" min="0" step="any" placeholder="optional"></div>
+  </div>
+  <div class="two">
+    <div id="iDateWrap"><label class="l" for="iDate">Purchase date</label><input class="f" id="iDate" type="date"></div>
+    <div><label class="l" for="iExp">Expiry date</label><input class="f" id="iExp" type="date"></div>
+  </div>
+  <label class="l" for="iMin">Mark "running low" at or below</label>
+  <input class="f num" id="iMin" type="number" inputmode="decimal" min="0" step="any">
+  <div class="dacts"><button type="button" class="btn ghost" data-close>Cancel</button><button type="submit" class="btn pri" id="iSubmit">Save</button></div>
+  <button type="button" class="btn danger full mt" id="iDelete" hidden>Delete item</button>
+</form></dialog>
 
-<!-- Shopping list extra item -->
-<dialog id="dList">
-  <form method="dialog" id="fList">
-    <h2>Add to shopping list</h2>
-    <label class="l" for="lName">Item</label>
-    <input class="f" id="lName" list="nameList" required autocomplete="off">
-    <div class="two">
-      <div><label class="l" for="lQty">Quantity</label><input class="f num" id="lQty" type="number" inputmode="decimal" min="0" step="any" required></div>
-      <div><label class="l" for="lUnit">Unit</label><select class="f" id="lUnit"><option value="kg">kg</option><option value="g">g</option><option value="pieces">pieces</option><option value="litre">litre</option></select></div>
-    </div>
-    <div class="two">
-      <div><label class="l" for="lCat">Category</label><select class="f" id="lCat"></select></div>
-      <div><label class="l" for="lPrice">Est. price (₹)</label><input class="f num" id="lPrice" type="number" inputmode="decimal" min="0" step="any"></div>
-    </div>
-    <div class="dacts">
-      <button type="button" class="btn" data-close>Cancel</button>
-      <button type="submit" class="btn pri">Add</button>
-    </div>
-  </form>
-</dialog>
+<dialog id="dUse"><form method="dialog" id="fUse"><div class="grab"></div>
+  <h2 id="dUseTitle">Used some</h2><p class="mute small" id="dUseHave"></p>
+  <label class="l" for="uQty" id="uLbl">Amount used</label>
+  <input class="f num" id="uQty" type="number" inputmode="decimal" min="0" step="any" required>
+  <div class="dacts"><button type="button" class="btn ghost" data-close>Cancel</button><button type="submit" class="btn pri">Update stock</button></div>
+</form></dialog>
 
-<!-- Edit diet plan -->
-<dialog id="dPlan" style="width:min(640px,calc(100% - 24px))">
-  <form method="dialog" id="fPlan">
-    <h2>Edit diet plan</h2>
-    <p class="mute small">Lines starting with <b>#</b> are meal headings, lines starting with <b>-</b> are bullet points.</p>
-    <textarea class="f" id="pText" style="margin-top:8px"></textarea>
-    <div class="dacts">
-      <button type="button" class="btn" id="pDefault" style="margin-right:auto">Restore sample</button>
-      <button type="button" class="btn" data-close>Cancel</button>
-      <button type="submit" class="btn pri">Save</button>
-    </div>
-  </form>
-</dialog>
+<dialog id="dDetail"><div class="sheet" id="detailBody"></div></dialog>
 
-<!-- Diet plan builder -->
-<dialog id="dBuild" style="width:min(560px,calc(100% - 24px))">
-  <form method="dialog" id="fBuild">
-    <h2>Build my diet plan</h2>
-    <p class="mute small">Fill in your details and I'll suggest an Indian fat-loss plan. You can edit every line afterwards.</p>
-    <div class="two">
-      <div><label class="l" for="bSex">Sex</label><select class="f" id="bSex"><option value="m">Male</option><option value="f">Female</option></select></div>
-      <div><label class="l" for="bAge">Age</label><input class="f num" id="bAge" type="number" inputmode="numeric" min="15" max="90" required></div>
-    </div>
-    <div class="two">
-      <div><label class="l" for="bWt">Weight (kg)</label><input class="f num" id="bWt" type="number" inputmode="decimal" min="30" max="250" step="any" required></div>
-      <div><label class="l" for="bHt">Height (cm)</label><input class="f num" id="bHt" type="number" inputmode="decimal" min="120" max="230" step="any" required></div>
-    </div>
-    <div class="two">
-      <div><label class="l" for="bGoalWt">Goal weight (kg)</label><input class="f num" id="bGoalWt" type="number" inputmode="decimal" min="30" max="250" step="any"></div>
-      <div><label class="l" for="bAct">Daily activity</label><select class="f" id="bAct">
-        <option value="1.2">Desk job, little exercise</option>
-        <option value="1.375" selected>Light: walks / gym 1-3x</option>
-        <option value="1.55">Moderate: gym 3-5x</option>
-        <option value="1.725">Very active: 6-7x / physical job</option></select></div>
-    </div>
-    <div class="two">
-      <div><label class="l" for="bPref">Food preference</label><select class="f" id="bPref">
-        <option value="nonveg">Non-veg (chicken, fish, eggs)</option>
-        <option value="egg">Eggetarian</option>
-        <option value="veg">Vegetarian</option></select></div>
-      <div><label class="l" for="bPace">Fat-loss pace</label><select class="f" id="bPace">
-        <option value="0.15">Gentle (~0.25-0.4 kg/week)</option>
-        <option value="0.2" selected>Steady (~0.4-0.6 kg/week)</option>
-        <option value="0.25">Faster (~0.6-0.8 kg/week)</option></select></div>
-    </div>
-    <label class="l" for="bStaple">Main carb at dinner</label>
-    <select class="f" id="bStaple"><option value="roti">Roti / phulka</option><option value="rice">Rice</option></select>
-    <div class="card" id="bPreview" style="margin-top:14px;background:var(--bg)"></div>
-    <div class="dacts">
-      <button type="button" class="btn" data-close>Cancel</button>
-      <button type="submit" class="btn pri">Use this plan</button>
-    </div>
-  </form>
-</dialog>
+<dialog id="dList"><form method="dialog" id="fList"><div class="grab"></div>
+  <h2>Add to shopping list</h2>
+  <label class="l" for="lName">Item</label>
+  <input class="f" id="lName" list="nameList" required autocomplete="off">
+  <div class="two">
+    <div><label class="l" for="lQty">Quantity</label><input class="f num" id="lQty" type="number" inputmode="decimal" min="0" step="any" required></div>
+    <div><label class="l" for="lUnit">Unit</label><select class="f" id="lUnit"><option value="kg">kg</option><option value="g">g</option><option value="pieces">pieces</option><option value="litre">litre</option></select></div>
+  </div>
+  <div class="two">
+    <div><label class="l" for="lCat">Category</label><select class="f" id="lCat"></select></div>
+    <div><label class="l" for="lPrice">Est. price (₹)</label><input class="f num" id="lPrice" type="number" inputmode="decimal" min="0" step="any"></div>
+  </div>
+  <div class="dacts"><button type="button" class="btn ghost" data-close>Cancel</button><button type="submit" class="btn pri">Add</button></div>
+</form></dialog>
+
+<dialog id="dBuild"><form method="dialog" id="fBuild"><div class="grab"></div>
+  <h2>Suggest a plan for me</h2>
+  <p class="mute small">I'll size an Indian fat-loss plan to your body. You can change every meal and food afterwards.</p>
+  <div class="two">
+    <div><label class="l" for="bSex">Sex</label><select class="f" id="bSex"><option value="m">Male</option><option value="f">Female</option></select></div>
+    <div><label class="l" for="bAge">Age</label><input class="f num" id="bAge" type="number" inputmode="numeric" min="15" max="90" required></div>
+  </div>
+  <div class="two">
+    <div><label class="l" for="bWt">Weight (kg)</label><input class="f num" id="bWt" type="number" inputmode="decimal" min="30" max="250" step="any" required></div>
+    <div><label class="l" for="bHt">Height (cm)</label><input class="f num" id="bHt" type="number" inputmode="decimal" min="120" max="230" step="any" required></div>
+  </div>
+  <div class="two">
+    <div><label class="l" for="bGoalWt">Goal weight (kg)</label><input class="f num" id="bGoalWt" type="number" inputmode="decimal" min="30" max="250" step="any"></div>
+    <div><label class="l" for="bAct">Activity</label><select class="f" id="bAct">
+      <option value="1.2">Desk job, little exercise</option><option value="1.375" selected>Light: walks / gym 1-3x</option>
+      <option value="1.55">Moderate: gym 3-5x</option><option value="1.725">Very active</option></select></div>
+  </div>
+  <div class="two">
+    <div><label class="l" for="bPref">Food preference</label><select class="f" id="bPref">
+      <option value="nonveg">Non-veg</option><option value="egg">Eggetarian</option><option value="veg">Vegetarian</option></select></div>
+    <div><label class="l" for="bPace">Fat-loss pace</label><select class="f" id="bPace">
+      <option value="0.15">Gentle ~0.3 kg/wk</option><option value="0.2" selected>Steady ~0.5 kg/wk</option><option value="0.25">Faster ~0.7 kg/wk</option></select></div>
+  </div>
+  <label class="l" for="bStaple">Main carb at dinner</label>
+  <select class="f" id="bStaple"><option value="roti">Roti / phulka</option><option value="rice">Rice</option></select>
+  <div class="banner mt" id="bPreview"></div>
+  <div class="dacts"><button type="button" class="btn ghost" data-close>Cancel</button><button type="submit" class="btn pri">Use this plan</button></div>
+</form></dialog>
+
+<dialog id="dTargets"><form method="dialog" id="fTargets"><div class="grab"></div>
+  <h2>Daily targets</h2>
+  <p class="mute small">Set your own numbers, or use "Suggest a plan" to calculate them.</p>
+  <div class="two">
+    <div><label class="l" for="tK">Calories (kcal)</label><input class="f num" id="tK" type="number" inputmode="numeric" min="800" max="5000" required></div>
+    <div><label class="l" for="tP">Protein (g)</label><input class="f num" id="tP" type="number" inputmode="numeric" min="20" max="400" required></div>
+  </div>
+  <div class="two">
+    <div><label class="l" for="tF">Fat (% of calories)</label><input class="f num" id="tF" type="number" inputmode="numeric" min="10" max="50" required></div>
+    <div><label class="l" for="tW">Water (litres)</label><input class="f num" id="tW" type="number" inputmode="decimal" min="1" max="8" step="0.1" required></div>
+  </div>
+  <p class="mute tiny mt">Carbs fill the remaining calories.</p>
+  <div class="dacts"><button type="button" class="btn ghost" data-close>Cancel</button><button type="submit" class="btn pri">Save</button></div>
+</form></dialog>
+
+<dialog id="dMeal"><form method="dialog" id="fMeal"><div class="grab"></div>
+  <h2 id="mTitle">Edit meal</h2>
+  <div class="two">
+    <div><label class="l" for="mName">Meal name</label><input class="f" id="mName" required placeholder="e.g. Pre-workout"></div>
+    <div><label class="l" for="mTime">Time</label><input class="f" id="mTime" type="time"></div>
+  </div>
+  <label class="l" for="mNotes">Notes (how to cook, reminders)</label>
+  <input class="f" id="mNotes" placeholder="optional">
+  <div class="row wrapf mt" id="mTools">
+    <button type="button" class="btn sm ghost" data-mt="up">Move up</button>
+    <button type="button" class="btn sm ghost" data-mt="down">Move down</button>
+    <button type="button" class="btn sm ghost" data-mt="dup">Duplicate</button>
+    <button type="button" class="btn sm danger" data-mt="del" style="margin-left:auto">Delete meal</button>
+  </div>
+  <div class="dacts"><button type="button" class="btn ghost" data-close>Cancel</button><button type="submit" class="btn pri">Save</button></div>
+</form></dialog>
+
+<dialog id="dFood"><div class="sheet"><div class="grab"></div>
+  <div class="row between"><h2 id="pickTitle">Add food</h2><button class="btn sm" data-act="newCustom">+ My own food</button></div>
+  <input class="f mt" id="pickSearch" placeholder="Search foods" autocomplete="off">
+  <div class="chips" id="pickCats" style="padding:12px 0 4px"></div>
+  <div class="picklist" id="pickList"></div>
+  <button class="btn ghost full mt" data-close>Close</button>
+</div></dialog>
+
+<dialog id="dAmt"><form method="dialog" id="fAmt"><div class="grab"></div>
+  <h2 id="aTitle">Amount</h2><p class="mute small" id="aInfo"></p>
+  <label class="l" for="aVal" id="aLbl">Amount</label>
+  <input class="f num" id="aVal" type="number" inputmode="decimal" min="0" step="any" required>
+  <div class="banner mt" id="aCalc"></div>
+  <div class="row mt"><button type="button" class="btn sm ghost" id="aSwap">Swap for another food</button><button type="button" class="btn sm danger" id="aDel" style="margin-left:auto">Remove</button></div>
+  <div class="dacts"><button type="button" class="btn ghost" data-close>Cancel</button><button type="submit" class="btn pri">Save</button></div>
+</form></dialog>
+
+<dialog id="dCustom"><form method="dialog" id="fCustom"><div class="grab"></div>
+  <h2 id="cTitle">My own food</h2>
+  <p class="mute small">Copy the numbers from the pack's nutrition label.</p>
+  <label class="l" for="cName">Name</label><input class="f" id="cName" required placeholder="e.g. Amul whey, Greek yogurt">
+  <div class="two">
+    <div><label class="l" for="cPer">Label values are per</label><select class="f" id="cPer"><option value="g">100 g</option><option value="ml">100 ml</option><option value="pc">1 piece / scoop</option></select></div>
+    <div><label class="l" for="cCat">Category</label><select class="f" id="cCat"></select></div>
+  </div>
+  <div class="two">
+    <div><label class="l" for="cK">Calories</label><input class="f num" id="cK" type="number" inputmode="decimal" min="0" step="any" required></div>
+    <div><label class="l" for="cP">Protein (g)</label><input class="f num" id="cP" type="number" inputmode="decimal" min="0" step="any" required></div>
+  </div>
+  <div class="two">
+    <div><label class="l" for="cC">Carbs (g)</label><input class="f num" id="cC" type="number" inputmode="decimal" min="0" step="any" value="0"></div>
+    <div><label class="l" for="cF">Fat (g)</label><input class="f num" id="cF" type="number" inputmode="decimal" min="0" step="any" value="0"></div>
+  </div>
+  <div class="dacts"><button type="button" class="btn ghost" data-close>Cancel</button><button type="submit" class="btn pri">Save food</button></div>
+  <button type="button" class="btn danger full mt" id="cDel" hidden>Delete this food</button>
+</form></dialog>
+
+<dialog id="dNotes"><form method="dialog" id="fNotes"><div class="grab"></div>
+  <h2>Notes &amp; tips</h2>
+  <textarea class="f mt" id="nText" placeholder="Swaps, dietician advice, reminders..."></textarea>
+  <div class="dacts"><button type="button" class="btn ghost" data-close>Cancel</button><button type="submit" class="btn pri">Save</button></div>
+</form></dialog>
+
+<dialog id="dWeight"><form method="dialog" id="fWeight"><div class="grab"></div>
+  <h2>Log weight</h2>
+  <div class="two">
+    <div><label class="l" for="wVal">Weight (kg)</label><input class="f num" id="wVal" type="number" inputmode="decimal" min="25" max="300" step="0.1" required></div>
+    <div><label class="l" for="wDate">Date</label><input class="f" id="wDate" type="date" required></div>
+  </div>
+  <div class="dacts"><button type="button" class="btn ghost" data-close>Cancel</button><button type="submit" class="btn pri">Save</button></div>
+</form></dialog>
+
+<dialog id="dSettings"><form method="dialog" id="fSettings"><div class="grab"></div>
+  <h2>Settings</h2>
+  <div class="two">
+    <div><label class="l" for="sName">Your name</label><input class="f" id="sName" placeholder="optional"></div>
+    <div><label class="l" for="sBudget">Monthly budget (₹)</label><input class="f num" id="sBudget" type="number" inputmode="numeric" min="0" step="100"></div>
+  </div>
+  <div class="mt"></div>
+  <label class="switch"><span><b>Dark mode</b><br><span class="mute small">Easier on the eyes at night</span></span><input type="checkbox" id="sDark"></label>
+  <label class="switch"><span><b>Deduct stock when I eat</b><br><span class="mute small">Ticking a meal as eaten takes its foods out of your stock</span></span><input type="checkbox" id="sDeduct"></label>
+  <div class="row wrapf mt">
+    <button type="button" class="btn sm" data-act="export">Export backup</button>
+    <button type="button" class="btn sm" data-act="import">Import backup</button>
+    <button type="button" class="btn sm danger" data-act="reset" style="margin-left:auto">Erase all data</button>
+  </div>
+  <input type="file" id="importFile" accept="application/json,.json" hidden>
+  <div class="dacts"><button type="button" class="btn ghost" data-close>Cancel</button><button type="submit" class="btn pri">Save</button></div>
+</form></dialog>
 
 <datalist id="nameList"></datalist>
 <div class="toast" id="toast"></div>
 
 <script>
 "use strict";
-/* ---------- constants ---------- */
-const KEY = 'dietPantry.v1';
-const CATS = ['Protein','Carbs','Vegetables','Fruits','Nuts & Seeds','Spices','Others'];
-const CAT_COLORS = {'Protein':'#62c08c','Carbs':'#d9a441','Vegetables':'#4fa3c7','Fruits':'#d06b8e','Nuts & Seeds':'#b38a5e','Spices':'#c9653e','Others':'#8b9691'};
-const DEFAULT_MIN = {kg:0.5, g:200, pieces:4, litre:0.5};
-const DEFAULT_PLAN = `# Early morning (6:30)
-- 1 glass warm water + lemon
-- 5 soaked almonds
+/* ================= icons ================= */
+const IC = {
+  home:'<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/>',
+  plan:'<path d="M6 3h9l4 4v14H6z"/><path d="M9 10h7M9 14h7M9 18h4"/>',
+  box:'<path d="M3 7l9-4 9 4-9 4-9-4z"/><path d="M3 7v10l9 4 9-4V7"/><path d="M12 11v10"/>',
+  list:'<path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2"/>',
+  chart:'<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+  wallet:'<rect x="3" y="6" width="18" height="14" rx="3"/><path d="M3 10h18M16 15h2"/>',
+  plus:'<path d="M12 5v14M5 12h14"/>',
+  check:'<path d="M5 12l5 5 9-10"/>',
+  dots:'<circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/>',
+  chev:'<path d="M9 6l6 6-6 6"/>',
+  gear:'<circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1.2l2-1.6-2-3.4-2.4 1a7 7 0 0 0-2-1.2L14 3h-4l-.5 2.6a7 7 0 0 0-2 1.2l-2.4-1-2 3.4 2 1.6A7 7 0 0 0 5 12c0 .4 0 .8.1 1.2l-2 1.6 2 3.4 2.4-1c.6.5 1.3.9 2 1.2L10 21h4l.5-2.6c.7-.3 1.4-.7 2-1.2l2.4 1 2-3.4-2-1.6c.1-.4.1-.8.1-1.2z"/>',
+  bowl:'<path d="M3 11h18a9 9 0 0 1-18 0z"/><path d="M8 7c0-1.5 1-2 1-3M12 7c0-1.5 1-2 1-3M16 7c0-1.5 1-2 1-3"/>',
+  sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+  moon:'<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/>',
+  cup:'<path d="M4 8h13v6a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5z"/><path d="M17 10h2a2 2 0 0 1 0 4h-2"/>',
+  egg:'<path d="M12 3c3.5 0 6 5.5 6 10a6 6 0 0 1-12 0c0-4.5 2.5-10 6-10z"/>',
+  grain:'<path d="M12 21V8"/><path d="M12 8c-3 0-4-3-4-5 2 0 4 1 4 5zM12 8c3 0 4-3 4-5-2 0-4 1-4 5zM12 13c-3 0-4-3-4-5 2 0 4 1 4 5zM12 13c3 0 4-3 4-5-2 0-4 1-4 5z"/>',
+  leaf:'<path d="M5 19C5 10 10 5 20 4c0 10-5 15-14 15z"/><path d="M5 19l8-8"/>',
+  apple:'<path d="M12 7c-2-1.5-7-1-7 5 0 4 3 8 5 8 1 0 1.3-.5 2-.5s1 .5 2 .5c2 0 5-4 5-8 0-6-5-6.5-7-5z"/><path d="M12 7c0-2 1-4 3-4"/>',
+  nut:'<ellipse cx="12" cy="12" rx="6" ry="8.5" transform="rotate(30 12 12)"/><path d="M8 17c2-3 5-7 8-10"/>',
+  flame:'<path d="M12 21c-4 0-6-3-6-6 0-4 4-6 4-11 3 2 4 4 4 6 1-1 1.5-2 1.5-3 2 2 2.5 4.5 2.5 8 0 3-2 6-6 6z"/>',
+  drop:'<path d="M12 3s6 7 6 11a6 6 0 0 1-12 0c0-4 6-11 6-11z"/>',
+  scale:'<rect x="3" y="4" width="18" height="16" rx="4"/><path d="M8 9a4 4 0 0 1 8 0z"/><path d="M12 9l1-2"/>',
+  trend:'<path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/>',
+  search:'<circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/>',
+  cart:'<circle cx="9" cy="20" r="1.4"/><circle cx="17" cy="20" r="1.4"/><path d="M3 4h2l2.5 11h11l2-8H6.5"/>',
+  alert:'<path d="M12 3l9 16H3z"/><path d="M12 10v4M12 17v.5"/>',
+  clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+};
+const ic=(n,cls='i')=>`<svg class="${cls}" viewBox="0 0 24 24">${IC[n]||''}</svg>`;
 
-# Breakfast (8:00)
-- 40 g oats cooked in water / 150 ml toned milk
-- 3 egg whites + 1 whole egg (bhurji or boiled)
+/* ================= constants ================= */
+const KEY='dietPantry.v1';
+const CATS=['Protein','Carbs','Vegetables','Fruits','Nuts & Seeds','Spices','Others'];
+const CAT_TILE={'Protein':['','egg'],'Carbs':['yellow','grain'],'Vegetables':['','leaf'],'Fruits':['pink','apple'],'Nuts & Seeds':['brown','nut'],'Spices':['orange','flame'],'Others':['grey','box']};
+const CAT_COLOR={'Protein':'#3f6fe2','Carbs':'#e0a325','Vegetables':'#2a9d63','Fruits':'#d24f7f','Nuts & Seeds':'#9a6b3e','Spices':'#de6a25','Others':'#8d96ad'};
+const DEFAULT_MIN={kg:0.5,g:200,pieces:4,litre:0.5};
 
-# Mid-morning (11:00)
-- 1 fruit (apple / guava / papaya bowl)
-- Green tea, no sugar
+// Food library. Values per 100 g / 100 ml, or per piece ('pc'). name = the grocery/stock name it maps to.
+const FOODS={
+  egg:{short:'Egg (whole)',name:'Eggs',cat:'Protein',per:'pc',kcal:72,p:6.3,c:0.4,f:4.8,def:2},
+  white:{short:'Egg whites',name:'Eggs',cat:'Protein',per:'pc',kcal:17,p:3.6,c:0.2,f:0.1,def:3},
+  chicken:{short:'Chicken breast (raw)',name:'Chicken breast',cat:'Protein',per:'g',kcal:120,p:23,c:0,f:2.6,def:150},
+  chickcurry:{short:'Chicken curry cut (raw)',name:'Chicken curry cut',cat:'Protein',per:'g',kcal:165,p:19,c:0,f:9.5,def:150},
+  fish:{short:'Fish, rohu / basa (raw)',name:'Fish',cat:'Protein',per:'g',kcal:105,p:19,c:0,f:3,def:150},
+  prawns:{short:'Prawns (raw)',name:'Prawns',cat:'Protein',per:'g',kcal:99,p:21,c:0.2,f:1.2,def:120},
+  paneer:{short:'Paneer, low-fat',name:'Paneer (low-fat)',cat:'Protein',per:'g',kcal:200,p:20,c:4,f:11,def:80},
+  tofu:{short:'Tofu',name:'Tofu',cat:'Protein',per:'g',kcal:76,p:8,c:2,f:4.8,def:150},
+  soya:{short:'Soya chunks (dry)',name:'Soya chunks',cat:'Protein',per:'g',kcal:345,p:52,c:33,f:0.5,def:30},
+  dal:{short:'Moong / toor dal (dry)',name:'Moong / toor dal',cat:'Protein',per:'g',kcal:340,p:24,c:58,f:1.5,def:40},
+  rajma:{short:'Rajma / chole (dry)',name:'Rajma / chole',cat:'Protein',per:'g',kcal:340,p:22,c:60,f:1.5,def:40},
+  sprouts:{short:'Moong sprouts',name:'Moong sprouts',cat:'Protein',per:'g',kcal:105,p:7.5,c:18,f:0.5,def:100},
+  curd:{short:'Curd / dahi (toned)',name:'Curd (toned)',cat:'Protein',per:'g',kcal:60,p:3.5,c:4.5,f:3,def:150},
+  greek:{short:'Greek yogurt / hung curd',name:'Greek yogurt',cat:'Protein',per:'g',kcal:75,p:9,c:4,f:2.5,def:150},
+  milk:{short:'Toned milk',name:'Toned milk',cat:'Protein',per:'ml',kcal:58,p:3.2,c:4.8,f:3,def:200},
+  whey:{short:'Whey protein (scoop 30 g)',name:'Whey protein',cat:'Protein',per:'g',kcal:400,p:78,c:8,f:6,def:30},
+  oats:{short:'Rolled oats',name:'Rolled oats',cat:'Carbs',per:'g',kcal:380,p:13,c:66,f:7,def:40},
+  rice:{short:'Rice (raw)',name:'Rice',cat:'Carbs',per:'g',kcal:350,p:7,c:78,f:0.6,def:50},
+  brownrice:{short:'Brown rice (raw)',name:'Brown rice',cat:'Carbs',per:'g',kcal:360,p:7.5,c:76,f:2.7,def:50},
+  atta:{short:'Wheat atta (roti)',name:'Whole wheat atta',cat:'Carbs',per:'g',kcal:340,p:12,c:70,f:1.7,def:50},
+  poha:{short:'Poha (dry)',name:'Poha',cat:'Carbs',per:'g',kcal:350,p:7,c:77,f:1,def:40},
+  besan:{short:'Besan (chilla)',name:'Besan',cat:'Carbs',per:'g',kcal:387,p:22,c:58,f:6,def:40},
+  bread:{short:'Brown bread (slice)',name:'Brown bread',cat:'Carbs',per:'pc',kcal:70,p:3,c:12,f:1,def:2},
+  sweetpot:{short:'Sweet potato',name:'Sweet potato',cat:'Carbs',per:'g',kcal:86,p:1.6,c:20,f:0.1,def:150},
+  millet:{short:'Jowar / bajra / ragi flour',name:'Millet flour',cat:'Carbs',per:'g',kcal:350,p:10,c:72,f:3,def:50},
+  veg:{short:'Sabzi vegetables',name:'Mixed vegetables',cat:'Vegetables',per:'g',kcal:35,p:2,c:6,f:0.3,def:150},
+  greens:{short:'Palak / methi (greens)',name:'Leafy greens',cat:'Vegetables',per:'g',kcal:25,p:2.8,c:3.6,f:0.4,def:100},
+  salad:{short:'Salad (cucumber, tomato, onion)',name:'Salad vegetables',cat:'Vegetables',per:'g',kcal:20,p:1,c:4,f:0.2,def:100},
+  fruit:{short:'Fruit (apple / guava / papaya)',name:'Seasonal fruit',cat:'Fruits',per:'g',kcal:55,p:0.7,c:14,f:0.2,def:150},
+  banana:{short:'Banana',name:'Bananas',cat:'Fruits',per:'pc',kcal:105,p:1.3,c:27,f:0.4,def:1},
+  almond:{short:'Almonds',name:'Almonds',cat:'Nuts & Seeds',per:'g',kcal:580,p:21,c:22,f:50,def:10},
+  peanut:{short:'Peanuts (roasted)',name:'Peanuts',cat:'Nuts & Seeds',per:'g',kcal:570,p:26,c:16,f:49,def:20},
+  pb:{short:'Peanut butter',name:'Peanut butter',cat:'Nuts & Seeds',per:'g',kcal:590,p:25,c:20,f:50,def:15},
+  chana:{short:'Roasted chana',name:'Roasted chana',cat:'Nuts & Seeds',per:'g',kcal:370,p:20,c:58,f:5,def:25},
+  chia:{short:'Chia / flax seeds',name:'Chia / flax seeds',cat:'Nuts & Seeds',per:'g',kcal:490,p:17,c:42,f:31,def:10},
+  makhana:{short:'Makhana',name:'Makhana',cat:'Nuts & Seeds',per:'g',kcal:350,p:9.7,c:77,f:0.1,def:20},
+  oil:{short:'Cooking oil',name:'Cooking oil',cat:'Others',per:'g',kcal:900,p:0,c:0,f:100,def:5},
+  ghee:{short:'Ghee',name:'Ghee',cat:'Others',per:'g',kcal:900,p:0,c:0,f:100,def:5},
+};
+const PROTEIN_FOODS=new Set(['egg','white','chicken','fish','paneer','soya','dal','curd']);
 
-# Lunch (1:30)
-- 1 katori rice (cooked) OR 2 phulka
-- 150 g chicken / fish curry (less oil)
-- 1 katori dal + big salad (cucumber, onion, tomato)
+/* ================= state ================= */
+var S=null; S=load();
+let ui={tab:'home',cat:'All',month:today().slice(0,7),itemMode:null,itemId:null,useId:null,mealId:null,idx:null,pickMode:null,pickCat:'All',customKey:null};
 
-# Evening (5:00)
-- 1 tbsp roasted chana or peanuts
-- Black coffee / tea, no sugar
-
-# Dinner (8:00)
-- 150 g grilled chicken / fish OR 100 g paneer
-- 1 bowl sabzi (beans, cabbage, palak)
-- 1 phulka (optional)
-
-# Daily targets
-- Approx 1600 kcal, 110-130 g protein
-- 3-4 litres water, 8-10k steps
-- Sample plan: edit it to match what your dietician gave you.`;
-
-/* ---------- state ---------- */
-let S = load();
-let ui = {tab:'stock', cat:'All', month: today().slice(0,7), itemMode:null, itemId:null, useId:null};
-
-function blank(){ return {items:[], buys:[], list:[], budget:3000, plan:DEFAULT_PLAN, profile:null, groceries:[], targets:null}; }
+function blank(){ return {items:[],buys:[],list:[],budget:3000,meals:null,targets:null,profile:null,foods:{},notes:'',log:{},weights:[],settings:{name:'',dark:false,deduct:true}}; }
 function load(){
-  try{ const d = JSON.parse(localStorage.getItem(KEY)); if(d && Array.isArray(d.items)) return Object.assign(blank(), d); }catch(e){}
-  return blank();
+  let d=null; try{ d=JSON.parse(localStorage.getItem(KEY)); }catch(e){}
+  const s=Object.assign(blank(), d&&Array.isArray(d.items)?d:{});
+  s.settings=Object.assign(blank().settings, s.settings||{});
+  if(!Array.isArray(s.meals)){                       // first run, or data from the earlier text-plan version
+    const prof=s.profile||{sex:'m',age:30,wt:80,ht:170,goalWt:72,act:1.375,pref:'nonveg',pace:0.2,staple:'roti'};
+    const r=buildPlan(prof); s.meals=r.meals;
+    if(s.profile){ s.targets=r.targets; s.notes=r.notes; }
+    else { s.targets=null; s.notes=(typeof s.plan==='string' && !s.plan.startsWith('# Early morning (6:30)\n- 1 glass warm water + lemon'))?s.plan:r.notes; }
+    delete s.plan; delete s.groceries;
+  }
+  return s;
 }
-function save(){ localStorage.setItem(KEY, JSON.stringify(S)); }
+function save(){ localStorage.setItem(KEY,JSON.stringify(S)); }
 
-/* ---------- helpers ---------- */
+/* ================= helpers ================= */
 function today(){ const d=new Date(); d.setMinutes(d.getMinutes()-d.getTimezoneOffset()); return d.toISOString().slice(0,10); }
+function dayShift(ds,n){ const d=new Date(ds+'T12:00'); d.setDate(d.getDate()+n); d.setMinutes(d.getMinutes()-d.getTimezoneOffset()); return d.toISOString().slice(0,10); }
 function uid(){ return Date.now().toString(36)+Math.random().toString(36).slice(2,7); }
 function esc(s){ return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 function rs(n){ return '₹'+Math.round(n||0).toLocaleString('en-IN'); }
@@ -405,284 +530,465 @@ function rs1(n){ return '₹'+(n>=100?Math.round(n):Math.round(n*10)/10).toLocal
 function q(n){ return (Math.round(n*100)/100).toLocaleString('en-IN'); }
 function $(id){ return document.getElementById(id); }
 function daysTo(ds){ return Math.round((new Date(ds+'T00:00')-new Date(today()+'T00:00'))/864e5); }
-function fmtDate(ds){ if(!ds) return ''; const d=new Date(ds+'T00:00'); return d.toLocaleDateString('en-IN',{day:'numeric',month:'short'}); }
-function monthName(m){ const [y,mo]=m.split('-'); return new Date(+y,+mo-1,1).toLocaleDateString('en-IN',{month:'long',year:'numeric'}); }
+function fmtDate(ds){ return ds?new Date(ds+'T00:00').toLocaleDateString('en-IN',{day:'numeric',month:'short'}):''; }
+function monthName(m,short){ const [y,mo]=m.split('-'); return new Date(+y,+mo-1,1).toLocaleDateString('en-IN',short?{month:'short'}:{month:'long',year:'numeric'}); }
 function shiftMonth(m,d){ const [y,mo]=m.split('-').map(Number); const dt=new Date(y,mo-1+d,1); return dt.getFullYear()+'-'+String(dt.getMonth()+1).padStart(2,'0'); }
+function fmtTime(t){ if(!t) return ''; const [h,m]=t.split(':').map(Number); return `${(h%12)||12}:${String(m).padStart(2,'0')} ${h<12?'am':'pm'}`; }
 function baseUnit(u){ return u==='kg'||u==='g'?'kg':u==='litre'?'L':'pc'; }
 function toBase(qty,u){ return u==='g'?qty/1000:qty; }
-function unitPrice(b){ const bq=toBase(b.qty,b.unit); return bq>0 ? b.price/bq : 0; }
-function findItem(name){ const n=name.trim().toLowerCase(); return S.items.find(i=>i.name.toLowerCase()===n); }
-function minFor(qty,unit){ return unit==='pieces' ? Math.max(1,Math.round(qty*0.25)) : Math.round(qty*0.25*1000)/1000; } // low = last quarter of a normal buy
-function status(it){ return it.qty<=0 ? 'out' : it.qty<=it.min ? 'low' : 'ok'; }
-function toast(msg){ const t=$('toast'); t.textContent=msg; t.classList.add('on'); clearTimeout(toast._t); toast._t=setTimeout(()=>t.classList.remove('on'),1800); }
+function unitPrice(b){ const bq=toBase(b.qty,b.unit); return bq>0?b.price/bq:0; }
+function findItem(name){ const n=String(name).trim().toLowerCase(); return S.items.find(i=>i.name.toLowerCase()===n); }
+function minFor(qty,unit){ return unit==='pieces'?Math.max(1,Math.round(qty*0.25)):Math.round(qty*0.25*1000)/1000; }
+function status(it){ return it.qty<=0?'out':it.qty<=it.min?'low':'ok'; }
+function toast(msg){ const t=$('toast'); t.textContent=msg; t.classList.add('on'); clearTimeout(toast._t); toast._t=setTimeout(()=>t.classList.remove('on'),2200); }
+function tile(cat,sm){ const [cls,icon]=CAT_TILE[cat]||CAT_TILE.Others; return `<div class="tile ${cls} ${sm?'sm':''}">${ic(icon)}</div>`; }
+function foods(){ return Object.assign({},FOODS,S?S.foods:{}); }
 
-function buysFor(itemId){ return S.buys.filter(b=>b.itemId===itemId).sort((a,b)=>b.date.localeCompare(a.date)||b.ts-a.ts); }
-function pricedBuys(itemId){ return buysFor(itemId).filter(b=>b.price>0 && b.qty>0); }
-function priceChange(itemId){
-  const p=pricedBuys(itemId); if(p.length<2) return null;
-  const a=unitPrice(p[0]), b=unitPrice(p[1]); if(!b) return null;
-  return (a-b)/b;
-}
-function estPrice(itemId, qty, unit){
-  const p=pricedBuys(itemId)[0]; if(!p) return 0;
-  return Math.round(unitPrice(p)*toBase(qty,unit));
+function buysFor(id){ return S.buys.filter(b=>b.itemId===id).sort((a,b)=>b.date.localeCompare(a.date)||b.ts-a.ts); }
+function pricedBuys(id){ return buysFor(id).filter(b=>b.price>0&&b.qty>0); }
+function priceChange(id){ const p=pricedBuys(id); if(p.length<2) return null; const a=unitPrice(p[0]),b=unitPrice(p[1]); return b?(a-b)/b:null; }
+function estPrice(id,qty,unit){ const p=pricedBuys(id)[0]; return p?Math.round(unitPrice(p)*toBase(qty,unit)):0; }
+function monthBuys(m){ return S.buys.filter(b=>b.date.slice(0,7)===m); }
+function monthSpend(m){ return monthBuys(m).reduce((s,b)=>s+(+b.price||0),0); }
+
+/* ---------- nutrition ---------- */
+function macro(k,a){ const f=foods()[k]; if(!f) return {k:0,p:0,c:0,f:0}; const m=f.per==='pc'?a:a/100; return {k:f.kcal*m,p:f.p*m,c:f.c*m,f:f.f*m}; }
+function sumM(list){ return list.reduce((s,{k,a})=>{ const m=macro(k,a); s.k+=m.k; s.p+=m.p; s.c+=m.c; s.f+=m.f; return s; },{k:0,p:0,c:0,f:0}); }
+function mealM(meal){ return sumM(meal.items); }
+function planM(){ return sumM(S.meals.flatMap(m=>m.items)); }
+function targets(){ const t=S.targets||{kcal:1800,protein:110,water:3,fatPct:25}; const fat=Math.round(t.kcal*(t.fatPct||25)/100/9); return Object.assign({fatPct:25},t,{fat,carbs:Math.max(0,Math.round((t.kcal-t.protein*4-fat*9)/4))}); }
+function stepFor(k){ const f=foods()[k]; if(!f) return 10; if(f.per==='pc') return 1; if(f.per==='ml') return 25; return f.kcal>=480?5:10; }
+function amtLabel(k,a){ const f=foods()[k]; if(!f) return a; return f.per==='pc'?`${a} pc`:`${a} ${f.per}`; }
+function amtHint(k,a){
+  if(k==='atta'||k==='millet') return `${Math.round(a/25*2)/2} roti`;
+  if(k==='rice'||k==='brownrice') return `~${(Math.round(a/50*10)/10)} katori cooked`;
+  if(k==='oil'||k==='ghee') return `${Math.round(a/5*2)/2} tsp`;
+  if(k==='whey') return `${Math.round(a/30*10)/10} scoop`;
+  if(k==='dal'||k==='rajma') return `~${Math.round(a/30*10)/10} katori cooked`;
+  return '';
 }
 
-/* ---------- shopping list auto-gen ---------- */
+/* ================= plan builder ================= */
+function mealTemplate(pref,staple){
+  const main1=pref==='nonveg'?['chicken',150]:['soya',30];
+  const main2=pref==='nonveg'?['fish',150]:pref==='egg'?['egg',3]:['paneer',100];
+  const bf=pref==='veg'?[['curd',150],['paneer',40]]:[['egg',1],['white',3]];
+  const M=(name,time,items,notes)=>({id:uid(),name,time,items:items.map(([k,a])=>({k,a})),notes});
+  return [
+    M('Early morning','06:30',[['almond',10]],'Warm water with lemon'),
+    M('Breakfast','08:00',[['oats',40],['milk',150],['chia',5],...bf],'Oats in water + milk, no sugar'),
+    M('Mid-morning','11:00',[['fruit',150]],'Green tea, no sugar'),
+    M('Lunch','13:30',[['rice',50],['dal',30],main1,['veg',150],['salad',100],['oil',7]],'Fill half the plate with salad and sabzi'),
+    M('Evening snack','17:00',[['chana',25]],'Tea or black coffee, no sugar'),
+    M('Dinner','20:00',[staple==='rice'?['rice',40]:['atta',40],main2,['veg',200],['curd',100],['oil',7]],'Finish 2-3 hours before bed'),
+  ];
+}
+function roundAmt(k,a){ const f=FOODS[k]; if(f.per==='pc') return Math.max(1,Math.round(a)); const s=stepFor(k); return Math.max(s,Math.round(a/s)*s); }
+function buildPlan(p){
+  const bmr=10*p.wt+6.25*p.ht-5*p.age+(p.sex==='m'?5:-161), tdee=bmr*p.act;
+  const kcal=Math.round(Math.max(p.sex==='m'?1500:1200,tdee*(1-p.pace))/50)*50;
+  const bmi=p.wt/((p.ht/100)**2), refWt=bmi>27?25*(p.ht/100)**2:p.wt;
+  const protein=Math.round(Math.min(1.6*Math.min(refWt,p.goalWt||refWt),kcal*0.35/4)/5)*5;
+  const meals=mealTemplate(p.pref,p.staple), all=()=>meals.flatMap(m=>m.items);
+  const pTot=sumM(all()).p, pProt=sumM(all().filter(x=>PROTEIN_FOODS.has(x.k))).p;
+  const pf=Math.min(2.2,Math.max(0.8,(protein-(pTot-pProt))/pProt));
+  meals.forEach(m=>m.items.forEach(x=>{ if(PROTEIN_FOODS.has(x.k)) x.a=roundAmt(x.k,x.a*pf); }));
+  const kProt=sumM(all().filter(x=>PROTEIN_FOODS.has(x.k))).k, kRest=sumM(all().filter(x=>!PROTEIN_FOODS.has(x.k))).k;
+  const rf=Math.min(1.8,Math.max(0.6,(kcal-kProt)/kRest));
+  meals.forEach(m=>m.items.forEach(x=>{ if(!PROTEIN_FOODS.has(x.k)) x.a=roundAmt(x.k,x.a*rf); }));
+  const tot=sumM(all());
+  const water=Math.round(Math.min(4.5,Math.max(2.5,p.wt*0.035))*10)/10;
+  const weeks=p.goalWt&&p.goalWt<p.wt?Math.ceil((p.wt-p.goalWt)/(p.pace===0.15?0.3:p.pace===0.2?0.5:0.7)):0;
+  let notes=`Maintenance is about ${Math.round(tdee/50)*50} kcal, so ${kcal} kcal is a ~${Math.round(tdee-kcal)} kcal daily deficit.`;
+  if(weeks) notes+=`\nGoal ${p.goalWt} kg: roughly ${weeks} weeks at this pace.`;
+  if(tot.p<protein-5) notes+=`\nProtein is ~${Math.round(protein-tot.p)} g short of target. Add 1 scoop whey or 100 g extra paneer / tofu.`;
+  notes+=`\n\nSWAPS (same protein)\n`+(p.pref==='nonveg'?`150 g chicken = 150 g fish = 4 eggs = 100 g low-fat paneer\n`:'')+(p.pref!=='veg'?`3 egg whites + 1 egg = 150 g curd + 10 g chia\n`:'')+
+    `30 g soya chunks = 80 g low-fat paneer = 1 katori extra dal\n1 katori rice = 2 phulka = 40 g oats\n\nTIPS\nWeigh rice, oats and oil for the first 2 weeks, then eyeball.\nProtein in every meal keeps hunger low.\nWeigh yourself 3x a week and watch the weekly average.\nIf weight stalls 2 weeks, cut 100-150 kcal or add 2,000 steps.\nThis is a general plan, not medical advice. Check with a doctor if you have diabetes, BP, thyroid or kidney issues.`;
+  return {meals,notes,targets:{kcal,protein,water,fatPct:25,bmi:Math.round(bmi*10)/10,tdee:Math.round(tdee)},tot};
+}
+function weeklyGroceries(){
+  const g={}, F=foods();
+  S.meals.forEach(m=>m.items.forEach(({k,a})=>{ const f=F[k]; if(!f) return; const buy=f.per==='pc'?'pieces':f.per==='ml'?'litre':'kg';
+    (g[f.name]=g[f.name]||{name:f.name,cat:f.cat,buy,amt:0}).amt+=a; }));
+  return Object.values(g).map(x=>{ const wk=x.amt*7; const qty=x.buy==='pieces'?Math.ceil(wk/6)*6:Math.max(0.25,Math.ceil(wk/1000*4)/4); return {name:x.name,cat:x.cat,qty,unit:x.buy}; })
+    .sort((a,b)=>CATS.indexOf(a.cat)-CATS.indexOf(b.cat));
+}
+
+/* ---------- daily log ---------- */
+function eatenIds(d){ return S.log[d||today()]||[]; }
+function eatenM(d){ const ids=eatenIds(d); return sumM(S.meals.filter(m=>ids.includes(m.id)).flatMap(m=>m.items)); }
+function streak(){ let n=0, d=today(); if(eatenIds(d).length<S.meals.length) d=dayShift(d,-1);
+  while(S.meals.length && eatenIds(d).length>=S.meals.length){ n++; d=dayShift(d,-1); } return n; }
+function convForStock(f,a,unit){ if(f.per==='pc') return unit==='pieces'?a:null; if(f.per==='g') return unit==='kg'?a/1000:unit==='g'?a:null; if(f.per==='ml') return unit==='litre'?a/1000:null; return null; }
+function applyMealStock(meal,sign){
+  let n=0, added=0; const F=foods();
+  meal.items.forEach(({k,a})=>{ const f=F[k]; if(!f) return; const it=findItem(f.name); if(!it) return;
+    const c=convForStock(f,a,it.unit); if(c==null) return;
+    it.qty=Math.max(0,Math.round((it.qty-sign*c)*1000)/1000); n++;
+    if(sign>0 && status(it)!=='ok' && addToList(it)) added++; });
+  return {n,added};
+}
+
+/* ---------- shopping list ---------- */
 function addToList(it){
-  if(S.list.some(l=>l.itemId===it.id && !l.checked)) return false;
-  const last=buysFor(it.id)[0];
-  const qty = last ? last.qty : (it.unit==='pieces'?12:it.unit==='g'?500:1);
-  const unit = last ? last.unit : it.unit;
-  S.list.push({id:uid(), itemId:it.id, name:it.name, cat:it.cat, qty, unit, price:estPrice(it.id,qty,unit), checked:false, auto:true});
+  if(S.list.some(l=>l.itemId===it.id&&!l.checked)) return false;
+  const last=buysFor(it.id)[0], qty=last?last.qty:(it.unit==='pieces'?12:it.unit==='g'?500:1), unit=last?last.unit:it.unit;
+  S.list.push({id:uid(),itemId:it.id,name:it.name,cat:it.cat,qty,unit,price:estPrice(it.id,qty,unit),checked:false});
   return true;
 }
-function refillList(){
-  let n=0; S.items.forEach(it=>{ if(status(it)!=='ok' && addToList(it)) n++; });
+function refillList(){ let n=0; S.items.forEach(it=>{ if(status(it)!=='ok'&&addToList(it)) n++; }); return n; }
+function planToList(){
+  let n=0;
+  weeklyGroceries().forEach(g=>{
+    const it=findItem(g.name), have=it?toBase(it.qty,it.unit):0, need=g.qty-have;
+    if(need<=0.001) return;
+    if(S.list.some(l=>!l.checked&&l.name.toLowerCase()===g.name.toLowerCase())) return;
+    const qty=g.unit==='pieces'?Math.ceil(need/6)*6:Math.ceil(need*4)/4;
+    S.list.push({id:uid(),itemId:it?it.id:null,name:g.name,cat:g.cat,qty,unit:g.unit,price:it?estPrice(it.id,qty,g.unit):0,checked:false});
+    n++;
+  });
   return n;
 }
 
-/* ---------- render ---------- */
+/* ================= charts ================= */
+function ring(pct,size,sw,inner,onHero){
+  const r=(size-sw)/2,c=2*Math.PI*r,p=Math.max(0,Math.min(1,pct)),id='g'+Math.random().toString(36).slice(2,8);
+  const over=pct>1.05, a=over?'#ef7b55':'#4f7ff0', b=over?'#f6c06b':'#8fe0c0';
+  const track=onHero?'rgba(255,255,255,.28)':'var(--track)';
+  return `<div class="ring" style="width:${size}px;height:${size}px"><svg viewBox="0 0 ${size} ${size}"><defs><linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${onHero?'#d6f5a8':a}"/><stop offset="1" stop-color="${onHero?'#8fe6d2':b}"/></linearGradient></defs>
+    <circle cx="${size/2}" cy="${size/2}" r="${r}" fill="none" stroke="${track}" stroke-width="${sw}"/>
+    <circle cx="${size/2}" cy="${size/2}" r="${r}" fill="none" stroke="url(#${id})" stroke-width="${sw}" stroke-linecap="round" stroke-dasharray="${c}" stroke-dashoffset="${c*(1-p)}" transform="rotate(-90 ${size/2} ${size/2})"/></svg>
+    <div class="ring-in"><div>${inner}</div></div></div>`;
+}
+function bar(pct,cls){ return `<div class="bar ${cls||''}"><i style="width:${Math.max(0,Math.min(100,pct*100))}%"></i></div>`; }
+function areaChart(vals,labels,hi,refLine,fmt){
+  const W=330,H=170,L=38,R=10,T=14,B=24,n=vals.length;
+  const max=Math.max(...vals,refLine||0,1)*1.15, nice=Math.pow(10,Math.floor(Math.log10(max))), top=Math.ceil(max/nice)*nice;
+  const x=i=>L+i*(W-L-R)/(n-1), y=v=>T+(1-v/top)*(H-T-B);
+  let d=`M${x(0)},${y(vals[0])}`; for(let i=1;i<n;i++){ const mx=(x(i-1)+x(i))/2; d+=` C${mx},${y(vals[i-1])} ${mx},${y(vals[i])} ${x(i)},${y(vals[i])}`; }
+  const grid=[0,.25,.5,.75,1].map(f=>`<line x1="${L}" x2="${W-R}" y1="${y(top*f)}" y2="${y(top*f)}" stroke="var(--line)"/><text x="${L-6}" y="${y(top*f)+4}" text-anchor="end" font-size="10" fill="var(--mute)">${fmt(top*f)}</text>`).join('');
+  const lbl=labels.map((l,i)=>`<text x="${x(i)}" y="${H-6}" text-anchor="middle" font-size="10.5" fill="${i===hi?'var(--ink)':'var(--mute)'}" font-weight="${i===hi?700:400}">${l}</text>`).join('');
+  const hx=x(hi),hy=y(vals[hi]), tw=78, tx=Math.min(W-R-tw,Math.max(L,hx-tw/2)), ty=Math.max(2,hy-42);
+  const ref=refLine?`<line x1="${L}" x2="${W-R}" y1="${y(refLine)}" y2="${y(refLine)}" stroke="#e0a325" stroke-dasharray="4 4"/>`:'';
+  return `<svg viewBox="0 0 ${W} ${H}"><defs><linearGradient id="ag" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5fcf95" stop-opacity=".35"/><stop offset="1" stop-color="#5fcf95" stop-opacity="0"/></linearGradient></defs>
+    ${grid}${ref}<path d="${d} L${x(n-1)},${y(0)} L${x(0)},${y(0)}Z" fill="url(#ag)"/><path d="${d}" fill="none" stroke="#3fb57a" stroke-width="2.2"/>
+    <line x1="${hx}" x2="${hx}" y1="${T}" y2="${y(0)}" stroke="#3fb57a" stroke-opacity=".5"/><circle cx="${hx}" cy="${hy}" r="5" fill="var(--card)" stroke="#3fb57a" stroke-width="2.5"/>
+    <rect x="${tx}" y="${ty}" width="${tw}" height="34" rx="8" fill="#1c2442"/><text x="${tx+tw/2}" y="${ty+15}" text-anchor="middle" font-size="12" font-weight="700" fill="#fff">${fmt(vals[hi],true)}</text>
+    <text x="${tx+tw/2}" y="${ty+28}" text-anchor="middle" font-size="10" fill="#b9c3dc">${labels[hi]}</text>${lbl}</svg>`;
+}
+
+/* ================= render ================= */
 function render(){
-  $('hdrDate').textContent = new Date().toLocaleDateString('en-IN',{weekday:'short',day:'numeric',month:'short'});
-  $('nameList').innerHTML = S.items.map(i=>`<option value="${esc(i.name)}">`).join('');
+  document.documentElement.dataset.theme=S.settings.dark?'dark':'light';
+  document.querySelector('meta[name=theme-color]').content=S.settings.dark?'#22408c':'#4573e3';
+  $('nameList').innerHTML=[...new Set([...S.items.map(i=>i.name),...Object.values(foods()).map(f=>f.name)])].map(n=>`<option value="${esc(n)}">`).join('');
   const pending=S.list.filter(l=>!l.checked).length;
-  $('listBadge').innerHTML = pending?`<span class="badge">${pending}</span>`:'';
-  renderStock(); renderList(); renderPrices(); renderBudget(); renderPlan();
+  const tabs={home:['home','Home'],plan:['plan','Plan'],stock:['box','Stock'],list:['cart','List'],budget:['chart','Budget']};
+  document.querySelectorAll('#tabs button').forEach(b=>{ const [i,t]=tabs[b.dataset.tab]; b.innerHTML=ic(i)+t+(b.dataset.tab==='list'&&pending?`<span class="badge">${pending}</span>`:''); });
+  renderHome(); renderPlan(); renderStock(); renderList(); renderBudget();
+}
+
+function renderHome(){
+  const t=targets(), e=eatenM(), ids=eatenIds(), name=S.settings.name.trim();
+  const m=today().slice(0,7), spent=monthSpend(m), left=S.budget-spent;
+  const low=S.items.filter(i=>status(i)!=='ok'), exp=S.items.filter(i=>i.expiry&&i.qty>0&&daysTo(i.expiry)<=3);
+  const pend=S.list.filter(l=>!l.checked), st=streak();
+  const lastW=S.weights.slice().sort((a,b)=>b.date.localeCompare(a.date));
+  const hr=new Date().getHours(), greet=hr<12?'Good morning':hr<17?'Good afternoon':'Good evening';
+  const meals=S.meals.slice().sort((a,b)=>(a.time||'99').localeCompare(b.time||'99'));
+  const nextIdx=meals.findIndex(x=>!ids.includes(x.id));
+  $('v-home').innerHTML=`
+  <div class="hero">
+    <div class="top">
+      <span class="pill-glass">${ic('flame')} ${st?st+' day streak':new Date().toLocaleDateString('en-IN',{weekday:'short',day:'numeric',month:'short'})}</span>
+      <button class="avatar" data-act="settings" aria-label="Settings">${name?esc(name[0].toUpperCase()):ic('gear')}</button>
+    </div>
+    <h1>${greet}${name?', '+esc(name):''},<span>here's your day so far</span></h1>
+    <div class="glass">
+      <div class="tile sm blue">${ic('wallet')}</div>
+      <div class="grow"><div class="tiny mute">Budget left · ${monthName(m,true)}</div><div class="b num" style="font-size:17px;color:${left<0?'var(--bad)':'inherit'}">${rs(left)}</div></div>
+      <button class="btn pri sm" data-act="add">${ic('plus')} Log purchase</button>
+    </div>
+  </div>
+  <div class="overlap"><div class="card">
+    <div class="row" style="gap:6px"><span class="tag green">Today</span><span class="tag blue">${ids.length}/${S.meals.length} meals</span></div>
+    <div class="row between" style="margin-top:12px;align-items:flex-end">
+      <div>
+        <div class="row" style="gap:10px"><div class="tile">${ic('flame')}</div><div><div class="b">${Math.round(e.k).toLocaleString('en-IN')} kcal eaten</div><div class="tiny mute">target ${t.kcal.toLocaleString('en-IN')}</div></div></div>
+        <div class="small mt" style="width:150px"><div class="row between"><span class="mute">Protein</span><b class="num">${Math.round(e.p)}/${t.protein} g</b></div>${bar(e.p/t.protein,'green')}</div>
+        <div class="tiny mute mt">${ic('drop','i').replace('class="i"','class="i" style="width:14px;height:14px;vertical-align:-2px"')} Drink ${t.water} L water today</div>
+      </div>
+      ${ring(e.k/t.kcal,128,13,`<b>${Math.round(e.k/t.kcal*100)}%</b><small>of ${t.kcal}</small>`)}
+    </div>
+  </div></div>
+
+  <div class="sec"><h2>Today's meals</h2><button class="link" data-goto="plan">Edit plan</button></div>
+  <div class="hscroll">${meals.map((ml,i)=>{ const mm=mealM(ml), done=ids.includes(ml.id);
+    return `<div class="mini" style="${i===nextIdx?'outline:2px solid var(--blue);outline-offset:-2px':''}">
+      <div class="row">${mealTile(ml)}<div class="grow"><div class="t ellip">${esc(ml.name)}</div><div class="tiny mute">${fmtTime(ml.time)||'Any time'}</div></div></div>
+      <div class="small ellip mute">${ml.items.map(x=>esc((foods()[x.k]||{}).short||'?')).slice(0,3).join(', ')||'No foods yet'}</div>
+      <div class="row between"><div><b class="num">${Math.round(mm.k)}</b> <span class="tiny mute">kcal · ${Math.round(mm.p)} g P</span></div></div>
+      <button class="btn ${done?'':'pri'} sm" data-act="eat" data-id="${ml.id}" ${ml.items.length?'':'disabled'}>${done?ic('check')+' Eaten':'Mark eaten'}</button>
+    </div>`; }).join('')}</div>
+
+  <div class="sec"><h2>Needs attention</h2><button class="link" data-goto="stock">Stock</button></div>
+  <div class="pad">${(low.length||exp.length)?[...exp.map(i=>{const d=daysTo(i.expiry); return `<button class="listcard" style="width:100%;text-align:left" data-act="detail" data-id="${i.id}">${tile(i.cat,1)}<div class="grow"><div class="b">${esc(i.name)}</div><div class="tiny mute">${q(i.qty)} ${esc(i.unit)} left</div></div><span class="tag ${d<0?'bad':'warn'}">${d<0?'Expired':d===0?'Expires today':d===1?'Expires tomorrow':'Expires in '+d+'d'}</span></button>`;}),
+    ...low.filter(i=>!exp.includes(i)).map(i=>`<button class="listcard" style="width:100%;text-align:left" data-act="detail" data-id="${i.id}">${tile(i.cat,1)}<div class="grow"><div class="b">${esc(i.name)}</div><div class="tiny mute">${q(i.qty)} ${esc(i.unit)} left</div></div><span class="tag ${status(i)==='out'?'bad':'warn'}">${status(i)==='out'?'Out':'Running low'}</span></button>`)].join('')
+    : `<div class="listcard"><div class="tile">${ic('check')}</div><div class="grow"><div class="b">All good</div><div class="tiny mute">${S.items.length?'Nothing low or expiring':'Add your groceries in Stock to track them'}</div></div></div>`}</div>
+
+  <div class="sec"><h2>Progress</h2><button class="link" data-act="weigh">Log weight</button></div>
+  <div class="pad"><div class="stats3">
+    <button class="stat" style="text-align:left" data-goto="list"><span>Shopping list</span><b class="num">${pend.length}</b><span>${pend.length?'est. '+rs(pend.reduce((s,l)=>s+(+l.price||0),0)):'all done'}</span></button>
+    <button class="stat" style="text-align:left" data-act="weigh"><span>Weight</span><b class="num">${lastW[0]?q(lastW[0].kg):'–'}</b><span>${lastW[1]?((lastW[0].kg-lastW[1].kg)<=0?'▼ ':'▲ ')+q(Math.abs(lastW[0].kg-lastW[1].kg))+' kg':lastW[0]?fmtDate(lastW[0].date):'tap to log'}</span></button>
+    <div class="stat"><span>Streak</span><b class="num">${st}</b><span>full days</span></div>
+  </div>${S.weights.length>=2?`<div class="card mt chart">${weightChart()}</div>`:''}</div>`;
+}
+function mealTile(ml){ const h=+(ml.time||'12').slice(0,2); const [cls,icon]=h<7?['yellow','sun']:h<10?['','bowl']:h<12?['pink','apple']:h<16?['blue','bowl']:h<19?['brown','cup']:['grey','moon']; return `<div class="tile sm ${cls}">${ic(icon)}</div>`; }
+function weightChart(){
+  const w=S.weights.slice().sort((a,b)=>a.date.localeCompare(b.date)).slice(-8);
+  return `<div class="row between small" style="margin-bottom:4px"><b>Weight trend</b><span class="mute">${q(w[0].kg)} → ${q(w[w.length-1].kg)} kg</span></div>`+
+    areaChart(w.map(x=>x.kg),w.map(x=>fmtDate(x.date).replace(' ',' ')),w.length-1,0,(v,full)=>full?q(v)+' kg':Math.round(v));
+}
+
+function renderPlan(){
+  const t=targets(), pm=planM(), days=S.meals.length;
+  $('v-plan').innerHTML=`
+  <div class="hero">
+    <div class="top"><span class="pill-glass">${days} meals</span><div class="center">Daily plan</div><button class="pill-glass" data-act="targets">Targets</button></div>
+    <div style="display:grid;place-items:center;margin-top:18px">${ring(pm.k/t.kcal,210,18,`<b>${Math.round(pm.k).toLocaleString('en-IN')}</b><small>/ ${t.kcal.toLocaleString('en-IN')} kcal</small>`,true)}</div>
+    <div class="row between" style="margin-top:14px">
+      <div><div class="tiny" style="opacity:.85">${S.targets?'Personalised plan':'Sample plan'}</div><div class="b">${S.targets?(S.profile?S.profile.wt+' kg → '+(S.profile.goalWt||'?')+' kg':'Custom targets'):'Not sized for you yet'}</div></div>
+      <button class="pill-glass" data-act="buildPlan">${ic('plus')} Suggest plan</button>
+    </div>
+  </div>
+  <div class="overlap" style="margin-top:-60px"><div class="macro3">
+    ${[['Protein','egg','',pm.p,t.protein,'green'],['Carbs','grain','yellow',pm.c,t.carbs,''],['Fat','drop','orange',pm.f,t.fat,'warn']].map(([n,i,c,v,tg,bc])=>
+      `<div class="macro"><div class="row" style="gap:8px"><div class="tile sm ${c}">${ic(i)}</div><div class="small b">${n}</div></div>
+      <div class="v num">${Math.round(v)}<span class="tiny mute"> / ${tg} g</span></div>${bar(v/tg,Math.abs(v-tg)/tg>0.15?(v>tg?'bad':bc):bc)}</div>`).join('')}
+  </div></div>
+  ${S.targets?'':`<div class="pad mt"><button class="banner" style="width:100%;text-align:left" data-act="buildPlan"><div class="tile blue">${ic('scale')}</div><div class="grow"><div class="b">Make it yours</div><div class="small mute">Enter your weight and height to size this plan for you</div></div>${ic('chev')}</button></div>`}
+
+  <div class="sec"><h2>Meals</h2><button class="link" data-act="addMeal">+ Add meal</button></div>
+  <div class="pad">${S.meals.map(ml=>{ const mm=mealM(ml);
+    return `<div class="meal"><div class="head">${mealTile(ml)}
+      <div class="grow"><div class="b ellip">${esc(ml.name)}</div><div class="tiny mute">${fmtTime(ml.time)||'Any time'} · ${Math.round(mm.p)} g protein</div></div>
+      <span class="tag blue num">${Math.round(mm.k)} kcal</span><button class="iconbtn" data-act="editMeal" data-id="${ml.id}" aria-label="Edit meal">${ic('dots')}</button></div>
+      ${ml.items.map((x,i)=>{ const f=foods()[x.k], m=macro(x.k,x.a), h=amtHint(x.k,x.a);
+        return `<div class="food"><button class="nm" style="text-align:left" data-act="amt" data-id="${ml.id}" data-idx="${i}">
+          <div class="ellip">${esc(f?f.short:'Removed food')}</div><div class="tiny mute">${Math.round(m.k)} kcal · ${Math.round(m.p*10)/10} g P${h?' · '+h:''}</div></button>
+          <div class="step"><button data-act="step" data-id="${ml.id}" data-idx="${i}" data-d="-1" aria-label="Less">−</button><span class="num">${amtLabel(x.k,x.a)}</span><button data-act="step" data-id="${ml.id}" data-idx="${i}" data-d="1" aria-label="More">+</button></div></div>`; }).join('')}
+      ${ml.notes?`<div class="note">${esc(ml.notes)}</div>`:''}
+      <button class="addfood" data-act="pick" data-id="${ml.id}">${ic('plus')} Add food</button></div>`; }).join('')||'<div class="empty">No meals. Tap + Add meal.</div>'}</div>
+
+  <div class="sec"><h2>Weekly groceries</h2><span class="mute small">for this plan × 7</span></div>
+  <div class="pad"><div class="card">${weeklyGroceries().map(g=>{ const it=findItem(g.name), have=it?toBase(it.qty,it.unit):0, ok=have>=g.qty;
+      return `<div class="li">${tile(g.cat,1)}<div class="grow"><div class="b small">${esc(g.name)}</div><div class="tiny mute">need ${q(g.qty)} ${g.unit}${it?' · have '+q(have)+' '+(g.unit==='kg'?'kg':g.unit):''}</div></div><span class="tag ${ok?'green':have>0?'warn':'grey'}">${ok?'Stocked':have>0?'Short':'Buy'}</span></div>`; }).join('')}
+    <button class="btn pri full mt" data-act="planToList">${ic('cart')} Add what I'm missing to the list</button></div></div>
+
+  <div class="sec"><h2>Notes &amp; tips</h2><button class="link" data-act="notes">Edit</button></div>
+  <div class="pad"><div class="card small" style="white-space:pre-wrap;color:var(--ink2)">${esc(S.notes)||'<span class="mute">Add swaps, dietician advice or reminders.</span>'}</div></div>
+
+  <div class="sec"><h2>My foods</h2><button class="link" data-act="newCustom">+ New</button></div>
+  <div class="pad"><div class="card">${Object.entries(S.foods).map(([k,f])=>`<button class="li" style="width:100%;text-align:left" data-act="editCustom" data-key="${k}">${tile(f.cat,1)}<div class="grow"><div class="b small">${esc(f.short)}</div><div class="tiny mute">per ${f.per==='pc'?'piece':'100 '+f.per} · ${f.kcal} kcal · ${f.p} g P · ${f.c} g C · ${f.f} g F</div></div>${ic('chev')}</button>`).join('')||'<div class="mute small">Add foods that are not in the list (protein bars, a brand of whey, your own recipes) using their nutrition label.</div>'}</div></div>`;
 }
 
 function renderStock(){
   const c={ok:0,low:0,out:0}; S.items.forEach(i=>c[status(i)]++);
-  $('stockStats').innerHTML = `
-    <div class="stat"><span class="row"><i class="dot ok"></i>Good</span><b class="num">${c.ok}</b></div>
-    <div class="stat"><span class="row"><i class="dot low"></i>Running low</span><b class="num">${c.low}</b></div>
-    <div class="stat"><span class="row"><i class="dot out"></i>Out</span><b class="num">${c.out}</b></div>`;
-  $('catChips').innerHTML = ['All',...CATS].map(k=>`<button class="chip ${ui.cat===k?'on':''}" data-cat="${esc(k)}">${esc(k)}</button>`).join('');
+  const alerts=S.items.map(it=>({it,ch:priceChange(it.id)})).filter(x=>x.ch!==null&&x.ch>0.10);
   const order={out:0,low:1,ok:2};
-  const list=S.items.filter(i=>ui.cat==='All'||i.cat===ui.cat)
-    .sort((a,b)=>order[status(a)]-order[status(b)]||a.name.localeCompare(b.name));
-  if(!S.items.length){ $('stockList').innerHTML=`<div class="empty">No items yet. Tap <b>+ Add item</b> after your next market trip.</div>`; return; }
-  if(!list.length){ $('stockList').innerHTML=`<div class="empty">Nothing in ${esc(ui.cat)}.</div>`; return; }
-  $('stockList').innerHTML = list.map(it=>{
-    const st=status(it);
-    let exp='';
-    if(it.expiry){ const d=daysTo(it.expiry);
-      exp = d<0?`<span class="tag bad">expired ${fmtDate(it.expiry)}</span>`
-          : d<=3?`<span class="tag warn">expires ${d===0?'today':d===1?'tomorrow':'in '+d+' days'}</span>`
-          : `<span class="tag">exp ${fmtDate(it.expiry)}</span>`; }
-    const label = st==='out'?'Out of stock':st==='low'?'Running low':'';
-    return `<div class="item">
-      <i class="dot ${st}" title="${st}"></i>
-      <div><div class="name">${esc(it.name)}</div>
-        <div class="meta">${esc(it.cat)}${it.bought?' · bought '+fmtDate(it.bought):''} ${label?'· <span style="color:var(--'+(st==='out'?'bad':'warn')+')">'+label+'</span>':''}</div>
-        ${exp?`<div style="margin-top:3px">${exp}</div>`:''}</div>
-      <div class="num" style="text-align:right;font-weight:600">${q(it.qty)} <span class="mute small">${esc(it.unit)}</span></div>
-      <div class="acts">
-        <button class="btn sm" data-act="use" data-id="${it.id}" ${it.qty<=0?'disabled style="opacity:.4"':''}>Used some</button>
-        <button class="btn sm" data-act="finish" data-id="${it.id}" ${it.qty<=0?'disabled style="opacity:.4"':''}>Finished</button>
-        <button class="btn sm" data-act="restock" data-id="${it.id}">Restock</button>
-        <button class="btn sm mute" data-act="edit" data-id="${it.id}" style="margin-left:auto">Edit</button>
-      </div></div>`;
-  }).join('');
+  const list=S.items.filter(i=>ui.cat==='All'||i.cat===ui.cat).sort((a,b)=>order[status(a)]-order[status(b)]||a.name.localeCompare(b.name));
+  $('v-stock').innerHTML=`
+  <div class="hero short"><div class="top"><div><div class="tiny" style="opacity:.85">Inventory</div><div class="b" style="font-size:22px">My stock</div></div>
+    <button class="pill-glass" data-act="add">${ic('plus')} Add item</button></div></div>
+  <div class="overlap"><div class="stats3">
+    <div class="stat"><span><i class="dot ok"></i> Good</span><b class="num">${c.ok}</b></div>
+    <div class="stat"><span><i class="dot low"></i> Low</span><b class="num">${c.low}</b></div>
+    <div class="stat"><span><i class="dot out"></i> Out</span><b class="num">${c.out}</b></div></div></div>
+  ${alerts.length?`<div class="pad mt">${alerts.map(({it,ch})=>{const p=pricedBuys(it.id); return `<div class="alert"><span style="color:var(--bad)">${ic('trend')}</span><div><b>${esc(it.name)}</b> up <b>${Math.round(ch*100)}%</b>: ${rs1(unitPrice(p[1]))} → ${rs1(unitPrice(p[0]))} per ${baseUnit(p[0].unit)}</div></div>`;}).join('')}</div>`:''}
+  <div class="chips" style="margin-top:16px">${['All',...CATS].map(k=>`<button class="chip ${ui.cat===k?'on':''}" data-cat="${esc(k)}">${esc(k)}</button>`).join('')}</div>
+  <div class="pad">${!S.items.length?`<div class="card empty">No items yet. Tap <b>Add item</b> after your next market trip, or add your plan's groceries from the <b>Plan</b> tab to the shopping list.</div>`
+    : !list.length?`<div class="card empty">Nothing in ${esc(ui.cat)}.</div>`
+    : list.map(it=>{ const st=status(it); let exp='';
+      if(it.expiry){ const d=daysTo(it.expiry); exp=d<0?'<span class="tag bad">Expired</span>':d<=3?`<span class="tag warn">${d===0?'Exp. today':d===1?'Exp. tomorrow':'Exp. in '+d+'d'}</span>`:''; }
+      return `<div class="listcard" style="flex-wrap:wrap">
+        <button class="row grow" style="text-align:left" data-act="detail" data-id="${it.id}">${tile(it.cat)}<div class="grow"><div class="b ellip">${esc(it.name)}</div><div class="tiny mute">${esc(it.cat)}${it.bought?' · bought '+fmtDate(it.bought):''}</div></div>
+          <div style="text-align:right"><div class="b num">${q(it.qty)} <span class="tiny mute">${esc(it.unit)}</span></div>${exp||`<span class="tag ${st==='ok'?'green':st==='low'?'warn':'bad'}">${st==='ok'?'In stock':st==='low'?'Running low':'Out'}</span>`}</div></button>
+        <div class="row" style="width:100%;gap:8px;padding-top:4px">
+          <button class="btn sm" data-act="use" data-id="${it.id}" ${it.qty<=0?'disabled':''}>Used some</button>
+          <button class="btn sm ghost" data-act="finish" data-id="${it.id}" ${it.qty<=0?'disabled':''}>Finished</button>
+          <button class="btn sm ghost" data-act="restock" data-id="${it.id}" style="margin-left:auto">Restock</button></div></div>`; }).join('')}</div>`;
 }
 
 function renderList(){
   const rows=S.list.slice().sort((a,b)=>a.checked-b.checked||CATS.indexOf(a.cat)-CATS.indexOf(b.cat));
-  const est=S.list.reduce((s,l)=>s+(+l.price||0),0);
-  $('listEst').textContent=rs(est);
-  const left=S.budget-monthSpend(today().slice(0,7))-S.list.filter(l=>!l.checked).reduce((s,l)=>s+(+l.price||0),0);
-  $('listAfter').textContent=rs(left); $('listAfter').style.color= left<0?'var(--bad)':'var(--text)';
-  $('listDoneBtn').hidden = !S.list.some(l=>l.checked);
-  if(!rows.length){ $('shopList').innerHTML=`<div class="empty">List is empty. Items that run low or finish are added here automatically.</div>`; return; }
-  $('shopList').innerHTML = rows.map(l=>`
-    <div class="li ${l.checked?'done':''}">
-      <input type="checkbox" data-act="tick" data-id="${l.id}" ${l.checked?'checked':''} aria-label="Bought ${esc(l.name)}">
-      <div><div class="lname">${esc(l.name)}</div><div class="mute small">${q(l.qty)} ${esc(l.unit)} · ${esc(l.cat)}${l.price?'':' · no price yet'}</div></div>
-      <input class="f num price" type="number" inputmode="decimal" min="0" step="any" value="${l.price||''}" placeholder="₹" data-act="lprice" data-id="${l.id}" aria-label="Price">
-      <button class="btn sm mute" data-act="ldel" data-id="${l.id}" aria-label="Remove">✕</button>
-    </div>`).join('');
+  const est=S.list.reduce((s,l)=>s+(+l.price||0),0), ticked=S.list.filter(l=>l.checked);
+  const left=S.budget-monthSpend(today().slice(0,7))-S.list.filter(l=>!l.checked).reduce((s,l)=>s+(+l.price||0),0)-ticked.reduce((s,l)=>s+(+l.price||0),0);
+  $('v-list').innerHTML=`
+  <div class="hero short"><div class="top"><div><div class="tiny" style="opacity:.85">Shopping list · ${S.list.length} items</div><div class="b" style="font-size:30px">${rs(est)}</div><div class="tiny" style="opacity:.85">estimated cost</div></div>
+    <div style="text-align:right"><div class="tiny" style="opacity:.85">Budget left after trip</div><div class="b" style="font-size:18px">${rs(left)}</div></div></div></div>
+  <div class="overlap"><div class="card"><div class="row wrapf" style="gap:8px">
+    <button class="btn sm" data-act="listRefresh">${ic('box')} From low stock</button>
+    <button class="btn sm" data-act="planToList">${ic('plan')} From my plan</button>
+    <button class="btn sm" data-act="listAdd">${ic('plus')} Extra item</button>
+    ${S.list.length?`<button class="btn sm danger" data-act="listClear" style="margin-left:auto">Clear</button>`:''}</div>
+    ${left<0?`<div class="alert mt"><span style="color:var(--bad)">${ic('alert')}</span><div>This list takes you <b>${rs(-left)}</b> over budget.</div></div>`:''}</div></div>
+  <div class="pad mt">${rows.length?rows.map(l=>`<div class="listcard ${l.checked?'done':''}">
+      <button class="check ${l.checked?'on':''}" data-act="tick" data-id="${l.id}" aria-label="Bought ${esc(l.name)}">${l.checked?ic('check'):''}</button>
+      <div class="grow"><div class="t b ellip">${esc(l.name)}</div><div class="tiny mute">${q(l.qty)} ${esc(l.unit)} · ${esc(l.cat)}</div></div>
+      <input class="price num" type="number" inputmode="decimal" min="0" step="any" value="${l.price||''}" placeholder="₹" data-act="lprice" data-id="${l.id}" aria-label="Price">
+      <button class="iconbtn" data-act="ldel" data-id="${l.id}" aria-label="Remove">✕</button></div>`).join('')
+    :`<div class="card empty">List is empty. Items that run low are added automatically, or tap <b>From my plan</b>.</div>`}
+    ${ticked.length?`<button class="btn pri full mt" data-act="listDone">${ic('check')} Done: add ${ticked.length} ticked to stock (${rs(ticked.reduce((s,l)=>s+(+l.price||0),0))})</button>`:''}
+    ${rows.length?'<p class="tiny mute mt" style="text-align:center">Tick items as you shop. Change the price to what you actually paid.</p>':''}</div>`;
 }
-
-function renderPrices(){
-  const alerts=S.items.map(it=>({it,ch:priceChange(it.id)})).filter(x=>x.ch!==null && x.ch>0.10);
-  const mSpend=monthSpend(today().slice(0,7));
-  $('priceAlerts').innerHTML = `<div class="row between"><h2 style="margin:0">Price alerts</h2><span class="mute small">This month: <b style="color:var(--text)">${rs(mSpend)}</b></span></div>
-    <div style="margin-top:10px">${alerts.length ? alerts.map(({it,ch})=>{
-      const p=pricedBuys(it.id);
-      return `<div class="alert"><b>${esc(it.name)}</b> is up <b>${Math.round(ch*100)}%</b>: ${rs1(unitPrice(p[1]))} → ${rs1(unitPrice(p[0]))} per ${baseUnit(p[0].unit)}</div>`;}).join('')
-      : `<div class="mute small">No item has gone up more than 10% since its last purchase.</div>`}</div>`;
-  const withBuys=S.items.filter(it=>buysFor(it.id).length)
-    .sort((a,b)=>buysFor(b.id)[0].date.localeCompare(buysFor(a.id)[0].date));
-  if(!withBuys.length){ $('priceList').innerHTML=`<div class="empty">Prices appear here once you log a purchase with a price.</div>`; return; }
-  $('priceList').innerHTML = withBuys.map(it=>{
-    const b=buysFor(it.id).slice(0,3); const ch=priceChange(it.id);
-    const badge = ch===null?'' : ch>0.10?`<span class="tag bad">+${Math.round(ch*100)}%</span>` : ch<-0.001?`<span class="tag good">${Math.round(ch*100)}%</span>` : `<span class="tag">${ch>0?'+':''}${Math.round(ch*100)}%</span>`;
-    return `<div class="pitem"><div class="row between"><b>${esc(it.name)}</b>${badge}</div>
-      <table><tr><th>Date</th><th class="r">Qty</th><th class="r">Paid</th><th class="r">Per ${baseUnit(it.unit)}</th></tr>
-      ${b.map(x=>`<tr><td>${fmtDate(x.date)}</td><td class="r num">${q(x.qty)} ${esc(x.unit)}</td><td class="r num">${x.price?rs(x.price):'–'}</td><td class="r num">${x.price&&x.qty?rs1(unitPrice(x)):'–'}</td></tr>`).join('')}
-      </table></div>`;
-  }).join('');
-}
-
-function monthBuys(m){ return S.buys.filter(b=>b.date.slice(0,7)===m); }
-function monthSpend(m){ return monthBuys(m).reduce((s,b)=>s+(+b.price||0),0); }
 
 function renderBudget(){
-  const m=ui.month, spent=monthSpend(m), left=S.budget-spent, pct=S.budget?Math.min(100,spent/S.budget*100):0;
-  $('monLabel').textContent=monthName(m);
-  $('bBudget').textContent=rs(S.budget); $('bSpent').textContent=rs(spent);
-  $('bLeft').textContent=rs(left); $('bLeft').style.color=left<0?'var(--bad)':'var(--acc)';
-  const bar=$('bBar'); bar.style.width=pct+'%'; bar.style.background= spent>S.budget?'var(--bad)':pct>=80?'var(--warn)':'var(--acc)';
-  $('budgetInput').value=S.budget;
-  const cur=today().slice(0,7);
-  if(m===cur){
-    const d=new Date(), dim=new Date(d.getFullYear(),d.getMonth()+1,0).getDate(), day=d.getDate(), daysLeft=dim-day+1;
-    $('bPace').textContent = left>0 ? `${Math.round(pct)}% used · ${daysLeft} day${daysLeft>1?'s':''} left · about ${rs(left/Math.max(1,Math.ceil(daysLeft/7)))} per remaining week`
-      : `Over budget by ${rs(-left)}.`;
-  } else $('bPace').textContent = `${Math.round(pct)}% of budget used${spent>S.budget?' (over budget)':''}.`;
+  const m=ui.month, spent=monthSpend(m), left=S.budget-spent, pct=S.budget?spent/S.budget:0, cur=today().slice(0,7);
+  const months=[...Array(6)].map((_,i)=>shiftMonth(m,i-5)), vals=months.map(monthSpend);
   const by={}; CATS.forEach(c=>by[c]=0); monthBuys(m).forEach(b=>by[b.cat]=(by[b.cat]||0)+(+b.price||0));
   const max=Math.max(...Object.values(by),1);
-  $('catChart').innerHTML = spent ? CATS.map(c=>`<div class="crow"><span>${esc(c)}</span><div class="track"><i style="width:${by[c]/max*100}%;background:${CAT_COLORS[c]}"></i></div><span class="num" style="text-align:right">${rs(by[c])}</span></div>`).join('')
-    : `<div class="empty">No purchases logged in ${monthName(m)}.</div>`;
-  const soon=S.items.filter(i=>i.expiry && i.qty>0 && daysTo(i.expiry)<=3).sort((a,b)=>a.expiry.localeCompare(b.expiry));
-  $('expiryCard').innerHTML = `<h2>Use soon</h2>` + (soon.length ? soon.map(i=>{const d=daysTo(i.expiry);
-    return `<div class="row between" style="padding:6px 0;border-top:1px solid var(--line)"><span>${esc(i.name)} <span class="mute small">${q(i.qty)} ${esc(i.unit)}</span></span><span class="tag ${d<0?'bad':'warn'}">${d<0?'expired':d===0?'today':d===1?'tomorrow':'in '+d+' days'}</span></div>`;}).join('')
-    : `<div class="mute small">Nothing expires in the next 3 days.</div>`);
+  let pace=''; if(m===cur){ const d=new Date(), dim=new Date(d.getFullYear(),d.getMonth()+1,0).getDate(), dl=dim-d.getDate()+1; pace=left>0?`${dl} days left · about ${rs(left/Math.max(1,Math.ceil(dl/7)))} per week`:`Over by ${rs(-left)}`; }
+  const recent=S.buys.slice().sort((a,b)=>b.date.localeCompare(a.date)||b.ts-a.ts).slice(0,10);
+  $('v-budget').innerHTML=`
+  <div style="padding:calc(18px + env(safe-area-inset-top)) 20px 8px" class="row between">
+    <div class="b" style="font-size:21px">Spending</div>
+    <div class="row" style="gap:6px"><button class="iconbtn" data-act="monPrev" aria-label="Previous month" style="transform:rotate(180deg)">${ic('chev')}</button>
+      <span class="tag grey">${monthName(m)}</span><button class="iconbtn" data-act="monNext" aria-label="Next month">${ic('chev')}</button></div>
+  </div>
+  <div class="pad"><div class="card chart">${areaChart(vals,months.map(x=>monthName(x,true).toUpperCase()),5,S.budget,(v,full)=>full?rs(v):v>=1000?(Math.round(v/100)/10)+'k':Math.round(v))}
+    <div class="row" style="gap:10px;margin-top:12px">
+      <div class="row grow" style="gap:8px"><div class="tile sm">${ic('wallet')}</div><div><div class="small b">Spent</div><div class="tiny mute num">${rs(spent)}</div></div></div>
+      <div class="row grow" style="gap:8px"><div class="tile sm yellow">${ic('chart')}</div><div><div class="small b">Budget</div><div class="tiny mute num">${rs(S.budget)}</div></div></div>
+      <div class="row grow" style="gap:8px"><div class="tile sm ${left<0?'pink':'blue'}">${ic('check')}</div><div><div class="small b">Left</div><div class="tiny num" style="color:${left<0?'var(--bad)':'var(--green)'}">${rs(left)}</div></div></div>
+    </div>
+    <div class="mt">${bar(pct,pct>1?'bad':pct>0.8?'warn':'green')}<div class="tiny mute" style="margin-top:6px">${Math.round(pct*100)}% of budget used${pace?' · '+pace:''}</div></div></div></div>
+
+  <div class="sec"><h2>By category</h2></div>
+  <div class="pad"><div class="card">${spent?CATS.map(c=>`<div class="crow"><span class="row" style="gap:6px"><i class="dot" style="background:${CAT_COLOR[c]}"></i>${esc(c)}</span><div class="bar" style="height:10px"><i style="width:${by[c]/max*100}%;background:${CAT_COLOR[c]}"></i></div><span class="num" style="text-align:right">${rs(by[c])}</span></div>`).join(''):`<div class="empty">No purchases in ${monthName(m)}.</div>`}</div></div>
+
+  <div class="sec"><h2>Recent purchases</h2></div>
+  <div class="pad">${recent.length?recent.map(b=>{ const prev=S.buys.filter(x=>x.itemId===b.itemId&&x.price>0&&x.qty>0&&(x.date<b.date||(x.date===b.date&&x.ts<b.ts))).sort((a,c)=>c.date.localeCompare(a.date)||c.ts-a.ts)[0];
+      const ch=prev&&b.price?(unitPrice(b)-unitPrice(prev))/unitPrice(prev):null;
+      return `<div class="listcard">${tile(b.cat)}<div class="grow"><div class="b ellip">${esc(b.name)}</div><div class="tiny mute">${fmtDate(b.date)} · ${q(b.qty)} ${esc(b.unit)}</div></div>
+        <div style="text-align:right"><div class="b num">${b.price?rs(b.price):'–'}</div>${ch!==null&&Math.abs(ch)>=0.01?`<span class="tag ${ch>0.10?'bad':ch>0?'warn':'green'}">${ch>0?'+':''}${Math.round(ch*100)}%</span>`:''}</div></div>`; }).join('')
+    :`<div class="card empty">Purchases you log show up here.</div>`}</div>`;
 }
 
-function planHTML(){
-  let html='', open=false, ul=false;
-  const close=()=>{ if(ul){html+='</ul>';ul=false;} if(open){html+='</div>';open=false;} };
-  S.plan.split('\n').forEach(raw=>{
-    const line=raw.trim(); if(!line) return;
-    if(line.startsWith('#')){ close(); html+=`<div class="meal"><div class="when">${esc(line.replace(/^#+\s*/,''))}</div>`; open=true; }
-    else if(line.startsWith('-')){ if(!open){html+='<div class="meal">';open=true;} if(!ul){html+='<ul>';ul=true;} html+=`<li>${esc(line.slice(1).trim())}</li>`; }
-    else { if(ul){html+='</ul>';ul=false;} if(!open){html+='<div class="meal">';open=true;} html+=`<p>${esc(line)}</p>`; }
+function openDetail(id){
+  const it=S.items.find(i=>i.id===id); if(!it) return;
+  const b=buysFor(id), pb=pricedBuys(id).slice(0,6).reverse(), mx=Math.max(...pb.map(unitPrice),1), ch=priceChange(id), st=status(it);
+  $('detailBody').innerHTML=`<div class="grab"></div>
+    <div class="row">${tile(it.cat)}<div class="grow"><h2 style="margin:0">${esc(it.name)}</h2><div class="small mute">${esc(it.cat)}</div></div>
+      <span class="tag ${st==='ok'?'green':st==='low'?'warn':'bad'}">${st==='ok'?'In stock':st==='low'?'Running low':'Out'}</span></div>
+    <div class="stats3 mt"><div class="stat"><span>In stock</span><b class="num">${q(it.qty)}<span class="tiny mute"> ${esc(it.unit)}</span></b></div>
+      <div class="stat"><span>Low at</span><b class="num">${q(it.min)}</b></div>
+      <div class="stat"><span>Expiry</span><b style="font-size:15px">${it.expiry?fmtDate(it.expiry):'–'}</b></div></div>
+    <h3 class="mt b">Price per ${baseUnit(it.unit)}${ch!==null?` <span class="tag ${ch>0.10?'bad':ch>0?'warn':'green'}">${ch>0?'+':''}${Math.round(ch*100)}% vs last</span>`:''}</h3>
+    ${pb.length?`<div class="row" style="align-items:flex-end;gap:8px;height:110px;margin-top:10px">${pb.map((x,i)=>`<div style="flex:1;text-align:center"><div class="tiny b num">${rs1(unitPrice(x))}</div><div style="height:${Math.max(6,unitPrice(x)/mx*70)}px;border-radius:8px;margin:4px 0;background:${i===pb.length-1?'linear-gradient(180deg,#5a90ea,#3e6ee0)':'var(--track)'}"></div><div class="tiny mute">${fmtDate(x.date)}</div></div>`).join('')}</div>`:'<p class="mute small mt">No prices logged yet.</p>'}
+    <h3 class="mt b">Last purchases</h3>
+    ${b.slice(0,3).map(x=>`<div class="li small"><span class="grow">${fmtDate(x.date)}</span><span class="num mute">${q(x.qty)} ${esc(x.unit)}</span><b class="num" style="width:70px;text-align:right">${x.price?rs(x.price):'–'}</b></div>`).join('')||'<p class="mute small">None yet.</p>'}
+    <div class="dacts"><button class="btn ghost" data-act="edit" data-id="${id}">Edit</button><button class="btn pri" data-act="restock" data-id="${id}">Restock</button></div>`;
+  $('dDetail').showModal();
+}
+
+/* ================= stock dialogs ================= */
+function fillCats(sel){ sel.innerHTML=CATS.map(c=>`<option>${esc(c)}</option>`).join(''); }
+['iCat','lCat','cCat'].forEach(id=>fillCats($(id)));
+
+function openItem(mode,id){
+  closeAll(); ui.itemMode=mode; ui.itemId=id||null;
+  const it=id?S.items.find(i=>i.id===id):null; $('fItem').reset();
+  $('dItemTitle').textContent=mode==='add'?'Log a purchase':mode==='restock'?'Restock '+it.name:'Edit '+it.name;
+  $('iQtyLbl').textContent=mode==='edit'?'Quantity in stock':'Quantity bought';
+  $('iPriceWrap').hidden=mode==='edit'; $('iDateWrap').hidden=mode==='edit'; $('iDelete').hidden=mode!=='edit';
+  $('iName').readOnly=mode==='restock'; $('iDate').value=today();
+  if(it){ $('iName').value=it.name; $('iCat').value=it.cat; $('iUnit').value=it.unit; $('iMin').value=it.min; $('iExp').value=mode==='edit'?(it.expiry||''):'';
+    if(mode==='edit') $('iQty').value=it.qty; else { const last=buysFor(it.id)[0]; if(last){ $('iQty').value=last.qty; $('iUnit').value=last.unit; } } }
+  else { $('iUnit').value='kg'; $('iMin').value=DEFAULT_MIN.kg; }
+  $('dItem').showModal();
+}
+$('iUnit').addEventListener('change',()=>{ if(ui.itemMode==='add') $('iMin').value=+$('iQty').value?minFor(+$('iQty').value,$('iUnit').value):DEFAULT_MIN[$('iUnit').value]; });
+$('iQty').addEventListener('input',()=>{ if(ui.itemMode==='add'&&+$('iQty').value) $('iMin').value=minFor(+$('iQty').value,$('iUnit').value); });
+$('iName').addEventListener('change',()=>{
+  if(ui.itemMode!=='add') return; const it=findItem($('iName').value);
+  if(it){ ui.itemMode='restock'; ui.itemId=it.id; $('dItemTitle').textContent='Restock '+it.name; $('iCat').value=it.cat; $('iUnit').value=it.unit; $('iMin').value=it.min; return; }
+  const f=Object.values(foods()).find(f=>f.name.toLowerCase()===$('iName').value.trim().toLowerCase());
+  if(f){ $('iCat').value=f.cat; $('iUnit').value=f.per==='pc'?'pieces':f.per==='ml'?'litre':'kg'; }
+});
+function addStock(it,qty,unit){
+  let add=qty;
+  if(unit!==it.unit){ if(it.unit==='kg'&&unit==='g') add=qty/1000; else if(it.unit==='g'&&unit==='kg') add=qty*1000; else if(it.qty<=0) it.unit=unit; }
+  it.qty=Math.round((Math.max(0,it.qty)+add)*1000)/1000;
+}
+$('fItem').addEventListener('submit',e=>{
+  const name=$('iName').value.trim(), qty=+$('iQty').value||0, unit=$('iUnit').value, cat=$('iCat').value,
+        price=+$('iPrice').value||0, date=$('iDate').value||today(), expiry=$('iExp').value||'', min=$('iMin').value===''?minFor(qty,unit):+$('iMin').value;
+  if(!name){ e.preventDefault(); return; }
+  let it=ui.itemId?S.items.find(i=>i.id===ui.itemId):findItem(name);
+  if(ui.itemMode==='edit'){ Object.assign(it,{name,cat,unit,qty,min,expiry}); save(); render(); toast('Saved'); return; }
+  if(!it){ it={id:uid(),name,cat,unit,qty:0,min,expiry:'',bought:''}; S.items.push(it); }
+  const prev=priceChange(it.id);
+  addStock(it,qty,unit); it.cat=cat; it.min=min; it.bought=date; if(expiry) it.expiry=expiry;
+  S.buys.push({id:uid(),itemId:it.id,name:it.name,cat,date,qty,unit,price,ts:Date.now()});
+  S.list=S.list.filter(l=>!(l.itemId===it.id&&!l.checked));
+  save(); render();
+  const ch=priceChange(it.id);
+  toast(price&&ch!==null&&ch>0.10&&ch!==prev?`${it.name} price up ${Math.round(ch*100)}% vs last time`:ui.itemMode==='add'?'Purchase logged':'Restocked');
+});
+$('iDelete').addEventListener('click',()=>{
+  const it=S.items.find(i=>i.id===ui.itemId); if(!it||!confirm(`Delete ${it.name}? Its purchases stay in your spending history.`)) return;
+  S.items=S.items.filter(i=>i.id!==it.id); S.list=S.list.filter(l=>l.itemId!==it.id); save(); $('dItem').close(); render(); toast('Deleted');
+});
+function openUse(id){
+  const it=S.items.find(i=>i.id===id); ui.useId=id;
+  $('dUseTitle').textContent='Used some '+it.name; $('dUseHave').textContent=`In stock: ${q(it.qty)} ${it.unit}`; $('uLbl').textContent=`Amount used (${it.unit})`;
+  $('uQty').value=it.unit==='pieces'?1:it.unit==='g'?100:0.25; $('dUse').showModal(); $('uQty').select();
+}
+$('fUse').addEventListener('submit',()=>{
+  const it=S.items.find(i=>i.id===ui.useId); if(!it) return;
+  it.qty=Math.max(0,Math.round((it.qty-(+$('uQty').value||0))*1000)/1000);
+  const after=status(it), added=after!=='ok'&&addToList(it);
+  save(); render(); toast(added?`${it.name} ${after==='out'?'is out':'running low'}: added to shopping list`:'Stock updated');
+});
+$('fList').addEventListener('submit',e=>{
+  const name=$('lName').value.trim(); if(!name){ e.preventDefault(); return; }
+  const it=findItem(name), qty=+$('lQty').value||0, unit=$('lUnit').value; let price=+$('lPrice').value||0; if(!price&&it) price=estPrice(it.id,qty,unit);
+  S.list.push({id:uid(),itemId:it?it.id:null,name:it?it.name:name,cat:$('lCat').value,qty,unit,price,checked:false}); save(); render(); toast('Added to list');
+});
+$('lName').addEventListener('change',()=>{
+  const it=findItem($('lName').value);
+  if(!it){ const f=Object.values(foods()).find(f=>f.name.toLowerCase()===$('lName').value.trim().toLowerCase()); if(f){ $('lCat').value=f.cat; $('lUnit').value=f.per==='pc'?'pieces':f.per==='ml'?'litre':'kg'; } return; }
+  const last=buysFor(it.id)[0]; $('lCat').value=it.cat; $('lUnit').value=last?last.unit:it.unit;
+  if(!$('lQty').value) $('lQty').value=last?last.qty:1;
+  const p=estPrice(it.id,+$('lQty').value,$('lUnit').value); if(p) $('lPrice').value=p;
+});
+function doneShopping(){
+  const done=S.list.filter(l=>l.checked); if(!done.length) return;
+  const total=done.reduce((s,l)=>s+(+l.price||0),0);
+  if(!confirm(`Add ${done.length} item${done.length>1?'s':''} to stock and log ${rs(total)} spent today?`)) return;
+  const d=today();
+  done.forEach(l=>{
+    let it=l.itemId?S.items.find(i=>i.id===l.itemId):findItem(l.name);
+    if(!it){ it={id:uid(),name:l.name,cat:l.cat,unit:l.unit,qty:0,min:minFor(l.qty,l.unit),expiry:'',bought:''}; S.items.push(it); }
+    addStock(it,l.qty,l.unit); it.bought=d;
+    S.buys.push({id:uid(),itemId:it.id,name:it.name,cat:it.cat,date:d,qty:l.qty,unit:l.unit,price:+l.price||0,ts:Date.now()});
   });
-  close(); return html;
-}
-function renderPlan(){
-  const t=S.targets;
-  const tgt = t ? `<div class="stats" style="margin:4px 0 10px"><div class="stat"><span>Calories</span><b class="num">${t.kcal}</b></div><div class="stat"><span>Protein</span><b class="num">${t.protein} g</b></div><div class="stat"><span>Water</span><b class="num">${t.water} L</b></div></div>` : '';
-  const groc = S.groceries.length ? `<h3>Weekly groceries for this plan</h3><div class="small">${S.groceries.map(g=>`<div class="row between" style="padding:3px 0"><span>${esc(g.name)}</span><span class="num mute">${q(g.qty)} ${esc(g.unit)}</span></div>`).join('')}</div>
-    <button class="btn pri full" data-act="planToList" style="margin-top:10px">Add what I'm missing to shopping list</button>` : '';
-  const h=`<div class="card"><div class="row between wrapf" style="margin-bottom:8px;gap:6px"><h2 style="margin:0">My daily meal plan</h2>
-      <div class="row"><button class="btn sm" data-act="buildPlan">${t?'Rebuild':'Build my plan'}</button><button class="btn sm mute" data-act="editPlan">Edit</button></div></div>
-    ${t?'':'<p class="mute small" style="margin-bottom:8px">This is a sample. Tap <b>Build my plan</b> to get one sized for your weight, height and food preference.</p>'}
-    ${tgt}<div class="plan-body small">${planHTML()}</div>${groc}</div>`;
-  $('v-plan').innerHTML=h; $('planAside').innerHTML=h;
+  S.list=S.list.filter(l=>!l.checked); save(); render();
+  const up=done.map(l=>findItem(l.name)).filter(it=>it&&(priceChange(it.id)||0)>0.10);
+  toast(up.length?`Price up >10%: ${up.map(i=>i.name).join(', ')}`:'Stock updated');
 }
 
-/* ---------- diet plan builder ---------- */
-// per 100 g / 100 ml, or per piece for 'pc'. buy = stock unit for grocery list; g2buy converts daily amount to buy unit.
-const FOODS = {
-  egg:     {name:'Eggs', cat:'Protein', per:'pc', kcal:72,  p:6.3, buy:'pieces', label:'whole egg'},
-  white:   {name:'Eggs', cat:'Protein', per:'pc', kcal:17,  p:3.6, buy:'pieces', label:'egg whites'},
-  chicken: {name:'Chicken breast', cat:'Protein', per:'g', kcal:120, p:23, buy:'kg', label:'chicken breast (raw wt)'},
-  fish:    {name:'Fish (rohu / basa)', cat:'Protein', per:'g', kcal:105, p:19, buy:'kg', label:'fish (raw wt)'},
-  paneer:  {name:'Paneer (low-fat)', cat:'Protein', per:'g', kcal:200, p:20, buy:'kg', label:'low-fat paneer'},
-  soya:    {name:'Soya chunks', cat:'Protein', per:'g', kcal:345, p:52, buy:'kg', label:'soya chunks (dry)'},
-  curd:    {name:'Curd (toned)', cat:'Protein', per:'g', kcal:60,  p:3.5, buy:'kg', label:'curd'},
-  milk:    {name:'Toned milk', cat:'Protein', per:'ml', kcal:58, p:3.2, buy:'litre', label:'toned milk'},
-  dal:     {name:'Moong / toor dal', cat:'Protein', per:'g', kcal:340, p:24, buy:'kg', label:'dal (dry wt)'},
-  oats:    {name:'Rolled oats', cat:'Carbs', per:'g', kcal:380, p:13, buy:'kg', label:'rolled oats'},
-  rice:    {name:'Rice', cat:'Carbs', per:'g', kcal:350, p:7, buy:'kg', label:'rice (raw wt)'},
-  atta:    {name:'Whole wheat atta', cat:'Carbs', per:'g', kcal:340, p:12, buy:'kg', label:'atta'},
-  veg:     {name:'Mixed vegetables', cat:'Vegetables', per:'g', kcal:35, p:2, buy:'kg', label:'sabzi vegetables'},
-  salad:   {name:'Salad veg (cucumber, tomato, onion)', cat:'Vegetables', per:'g', kcal:20, p:1, buy:'kg', label:'salad'},
-  fruit:   {name:'Seasonal fruit', cat:'Fruits', per:'g', kcal:55, p:0.7, buy:'kg', label:'fruit (apple / guava / papaya)'},
-  almond:  {name:'Almonds', cat:'Nuts & Seeds', per:'g', kcal:580, p:21, buy:'kg', label:'almonds'},
-  chana:   {name:'Roasted chana', cat:'Nuts & Seeds', per:'g', kcal:370, p:20, buy:'kg', label:'roasted chana'},
-  chia:    {name:'Chia / flax seeds', cat:'Nuts & Seeds', per:'g', kcal:490, p:17, buy:'kg', label:'chia or flax seeds'},
-  oil:     {name:'Cooking oil', cat:'Others', per:'g', kcal:900, p:0, buy:'litre', label:'oil'},
-};
-const PROTEIN_FOODS = new Set(['egg','white','chicken','fish','paneer','soya','dal','curd']);
-
-function mealTemplate(pref, staple){
-  const main1 = pref==='nonveg'?['chicken',150]:pref==='egg'?['soya',30]:['soya',30];
-  const main2 = pref==='nonveg'?['fish',150]:pref==='egg'?['egg',3]:['paneer',100];
-  const bfProt = pref==='veg'?[['curd',150],['paneer',40]]:[['egg',1],['white',3]];
-  return [
-    {when:'Early morning (6:30)', items:[['almond',10]], notes:['1 glass warm water with lemon']},
-    {when:'Breakfast (8:00)', items:[['oats',40],['milk',150],['chia',5],...bfProt], notes:['Oats cooked in water + milk, no sugar (cinnamon is fine)']},
-    {when:'Mid-morning (11:00)', items:[['fruit',150]], notes:['Green tea, no sugar']},
-    {when:'Lunch (1:30)', items:[['rice',50],['dal',30],main1,['veg',150],['salad',100],['oil',7]], notes:['Fill half the plate with salad + sabzi first']},
-    {when:'Evening (5:00)', items:[['chana',25]], notes:['Tea / black coffee with little milk, no sugar']},
-    {when:'Dinner (8:00)', items:[staple==='rice'?['rice',40]:['atta',40],main2,['veg',200],['curd',100],['oil',7]], notes:['Finish 2-3 hours before bed']},
-  ];
-}
-function foodKcal(k,amt){ const f=FOODS[k]; return f.per==='pc'?f.kcal*amt:f.kcal*amt/100; }
-function foodP(k,amt){ const f=FOODS[k]; return f.per==='pc'?f.p*amt:f.p*amt/100; }
-function roundAmt(k,a){ const f=FOODS[k]; if(f.per==='pc') return Math.max(1,Math.round(a)); if(k==='oil'||k==='almond'||k==='chia') return Math.max(5,Math.round(a/5)*5); return Math.max(10,Math.round(a/10)*10); }
-function fmtAmt(k,a){
-  const f=FOODS[k];
-  if(f.per==='pc') return `${a} ${f.label}`;
-  if(k==='oil') return `${Math.round(a/5)} tsp oil`;
-  if(k==='atta') return `${Math.round(a/25)} phulka (${a} g ${f.label})`;
-  if(k==='rice') return `${a} g ${f.label} (~${(a/50).toFixed(1).replace('.0','')} katori cooked)`;
-  return `${a} ${f.per==='ml'?'ml':'g'} ${f.label}`;
-}
-
-function buildPlan(p){
-  const bmr = 10*p.wt + 6.25*p.ht - 5*p.age + (p.sex==='m'?5:-161);
-  const tdee = bmr*p.act;
-  const floor = p.sex==='m'?1500:1200;
-  const kcal = Math.round(Math.max(floor, tdee*(1-p.pace))/50)*50;
-  const bmi = p.wt/((p.ht/100)**2);
-  const refWt = bmi>27 ? 25*(p.ht/100)**2 : p.wt;          // use a healthy reference weight when overweight
-  // ~1.6 g per kg of (healthy reference or goal) weight, capped at 35% of calories
-  const protein = Math.round(Math.min(1.6*Math.min(refWt, p.goalWt||refWt), kcal*0.35/4)/5)*5;
-  const meals = mealTemplate(p.pref, p.staple);
-  // pass 1: scale protein foods toward the protein target
-  const all = meals.flatMap(m=>m.items);
-  const pNow = all.reduce((s,[k,a])=>s+foodP(k,a),0);
-  const pFoodP = all.filter(([k])=>PROTEIN_FOODS.has(k)).reduce((s,[k,a])=>s+foodP(k,a),0);
-  const pf = Math.min(2.2, Math.max(0.8, (protein-(pNow-pFoodP))/pFoodP));
-  meals.forEach(m=>m.items=m.items.map(([k,a])=>[k, PROTEIN_FOODS.has(k)?roundAmt(k,a*pf):a]));
-  // pass 2: scale everything else to fit the calorie target
-  const kProt = meals.flatMap(m=>m.items).filter(([k])=>PROTEIN_FOODS.has(k)).reduce((s,[k,a])=>s+foodKcal(k,a),0);
-  const kRest = meals.flatMap(m=>m.items).filter(([k])=>!PROTEIN_FOODS.has(k)).reduce((s,[k,a])=>s+foodKcal(k,a),0);
-  const rf = Math.min(1.8, Math.max(0.6, (kcal-kProt)/kRest));
-  meals.forEach(m=>m.items=m.items.map(([k,a])=>[k, PROTEIN_FOODS.has(k)?a:roundAmt(k,a*rf)]));
-  const flat = meals.flatMap(m=>m.items);
-  const totK = Math.round(flat.reduce((s,[k,a])=>s+foodKcal(k,a),0));
-  const totP = Math.round(flat.reduce((s,[k,a])=>s+foodP(k,a),0));
-  const water = Math.round(Math.min(4.5, Math.max(2.5, p.wt*0.035))*10)/10;
-  const steps = p.act<1.5 ? '8,000-10,000' : '7,000-9,000';
-  const weeks = p.goalWt && p.goalWt<p.wt ? Math.ceil((p.wt-p.goalWt)/(p.pace===0.15?0.3:p.pace===0.2?0.5:0.7)) : 0;
-  // text
-  let txt = meals.map(m=>`# ${m.when} · ~${Math.round(m.items.reduce((s,[k,a])=>s+foodKcal(k,a),0))} kcal\n`+
-    m.items.map(([k,a])=>'- '+fmtAmt(k,a)).join('\n')+'\n'+m.notes.map(n=>'- '+n).join('\n')).join('\n\n');
-  txt += `\n\n# Daily targets\n- ~${totK} kcal, ~${totP} g protein (target ${kcal} kcal / ${protein} g)\n- ${water} litres water, ${steps} steps\n- Maintenance is about ${Math.round(tdee/50)*50} kcal, so this is a ~${Math.round(tdee-kcal)} kcal daily deficit`;
-  if(weeks) txt += `\n- Goal ${p.goalWt} kg: roughly ${weeks} weeks at this pace`;
-  if(totP < protein-5) txt += `\n- Protein is ~${protein-totP} g short of target. Close the gap with 1 scoop whey (~24 g) or 100 g extra low-fat paneer / tofu`;
-  txt += `\n\n# Swaps (same protein)\n`+(p.pref==='nonveg'?`- 150 g chicken = 150 g fish = 4 eggs = 100 g low-fat paneer\n`:'')+(p.pref!=='veg'?`- 3 egg whites + 1 egg = 150 g curd + 10 g chia\n`:'')+
-    `- 30 g soya chunks = 80 g low-fat paneer = 1 katori extra dal\n- 1 katori rice = 2 phulka = 40 g oats\n- Fruit: any one apple, guava, orange, 2 slices papaya or 1 small banana (pre-workout)`;
-  txt += `\n\n# Tips\n- Weigh rice, oats and oil for the first 2 weeks, then eyeball\n- Protein in every meal keeps hunger low\n- Weigh yourself 3x a week, same time, and watch the weekly average\n- If weight stalls for 2 weeks, cut 100-150 kcal (less rice/roti) or add 2,000 steps\n- Cheat meal once a week is fine, keep it to one meal\n- This is a general plan, not medical advice. Check with a doctor if you have diabetes, BP, thyroid or kidney issues`;
-  // weekly groceries
-  const daily={};
-  flat.forEach(([k,a])=>{ const f=FOODS[k]; daily[f.name]=daily[f.name]||{name:f.name,cat:f.cat,buy:f.buy,amt:0}; daily[f.name].amt+=a; });
-  const groceries=Object.values(daily).map(g=>{
-    let wk=g.amt*7, qty;
-    if(g.buy==='pieces') qty=Math.ceil(wk/6)*6;                       // eggs come in 6s
-    else qty=Math.ceil((wk/1000)*4)/4;                                 // g/ml → kg/litre, rounded up to 250
-    return {name:g.name, cat:g.cat, qty:Math.max(qty, g.buy==='pieces'?6:0.25), unit:g.buy};
-  });
-  return {text:txt, targets:{kcal, protein, water, totK, totP, bmi:Math.round(bmi*10)/10, tdee:Math.round(tdee)}, groceries};
-}
-
-function readBuild(){
-  return {sex:$('bSex').value, age:+$('bAge').value, wt:+$('bWt').value, ht:+$('bHt').value, goalWt:+$('bGoalWt').value||0,
-          act:+$('bAct').value, pref:$('bPref').value, pace:+$('bPace').value, staple:$('bStaple').value};
-}
+/* ================= plan dialogs ================= */
+function readBuild(){ return {sex:$('bSex').value,age:+$('bAge').value,wt:+$('bWt').value,ht:+$('bHt').value,goalWt:+$('bGoalWt').value||0,act:+$('bAct').value,pref:$('bPref').value,pace:+$('bPace').value,staple:$('bStaple').value}; }
 function previewBuild(){
   const p=readBuild();
-  if(!(p.age && p.wt && p.ht)){ $('bPreview').innerHTML='<div class="mute small">Enter age, weight and height to see your numbers.</div>'; return; }
+  if(!(p.age&&p.wt&&p.ht)){ $('bPreview').innerHTML=`<div class="tile blue">${ic('scale')}</div><div class="small">Enter age, weight and height to see your numbers.</div>`; return; }
   const r=buildPlan(p), t=r.targets;
-  $('bPreview').innerHTML = `<div class="stats" style="margin:0 0 8px"><div class="stat"><span>Calories/day</span><b class="num">${t.kcal}</b></div><div class="stat"><span>Protein/day</span><b class="num">${t.protein} g</b></div><div class="stat"><span>BMI</span><b class="num">${t.bmi}</b></div></div>
-    <div class="mute small">Maintenance ≈ ${Math.round(t.tdee/50)*50} kcal. Plan works out to ~${t.totK} kcal and ~${t.totP} g protein. Weekly groceries: ${r.groceries.length} items. You can edit every line after saving.</div>`;
+  $('bPreview').innerHTML=`${ring(r.tot.k/t.kcal,74,8,`<b style="font-size:16px">${t.kcal}</b><small>kcal</small>`)}
+    <div class="small"><b>${t.kcal} kcal · ${t.protein} g protein</b><br><span class="mute">BMI ${t.bmi} · maintenance ≈ ${Math.round(t.tdee/50)*50} kcal · ${t.water} L water</span></div>`;
 }
 function openBuild(){
+  closeAll();
   const p=S.profile||{sex:'m',age:'',wt:'',ht:'',goalWt:'',act:1.375,pref:'nonveg',pace:0.2,staple:'roti'};
   $('bSex').value=p.sex; $('bAge').value=p.age; $('bWt').value=p.wt; $('bHt').value=p.ht; $('bGoalWt').value=p.goalWt||'';
   $('bAct').value=String(p.act); $('bPref').value=p.pref; $('bPace').value=String(p.pace); $('bStaple').value=p.staple;
@@ -691,189 +997,163 @@ function openBuild(){
 $('fBuild').addEventListener('input',previewBuild);
 $('fBuild').addEventListener('submit',e=>{
   const p=readBuild(); if(!(p.age&&p.wt&&p.ht)){ e.preventDefault(); return; }
-  if(S.plan!==DEFAULT_PLAN && !confirm('Replace your current written plan with the suggested one?')){ e.preventDefault(); return; }
-  const r=buildPlan(p); S.profile=p; S.plan=r.text; S.targets=r.targets; S.groceries=r.groceries;
-  save(); render(); toast('Plan created: edit anything with Edit');
+  if(S.targets&&!confirm('Replace your current meals with the suggested plan? (Your own foods are kept.)')){ e.preventDefault(); return; }
+  const r=buildPlan(p); S.profile=p; S.meals=r.meals; S.targets=r.targets; S.notes=r.notes;
+  if(!S.weights.some(w=>w.date===today())) S.weights.push({date:today(),kg:p.wt});
+  save(); render(); toast('Plan ready. Tap any food to change it.');
 });
+function openTargets(){ const t=targets(); $('tK').value=t.kcal; $('tP').value=t.protein; $('tF').value=t.fatPct; $('tW').value=t.water; $('dTargets').showModal(); }
+$('fTargets').addEventListener('submit',()=>{ S.targets=Object.assign({},S.targets||{},{kcal:+$('tK').value,protein:+$('tP').value,fatPct:+$('tF').value,water:+$('tW').value}); save(); render(); toast('Targets saved'); });
 
-function planToList(){
-  let n=0;
-  S.groceries.forEach(g=>{
-    const it=findItem(g.name);
-    let have = it ? toBase(it.qty,it.unit) : 0;                         // compare in kg / litre / pieces
-    const need = Math.round((g.qty-have)*100)/100;
-    if(need<=0) return;
-    if(S.list.some(l=>!l.checked && l.name.toLowerCase()===g.name.toLowerCase())) return;
-    const qty = g.unit==='pieces'?Math.ceil(need/6)*6:Math.ceil(need*4)/4;
-    S.list.push({id:uid(),itemId:it?it.id:null,name:g.name,cat:g.cat,qty,unit:g.unit,price:it?estPrice(it.id,qty,g.unit):0,checked:false,auto:true});
-    n++;
-  });
-  save(); render(); toast(n?`Added ${n} item${n>1?'s':''} to shopping list`:'You already have everything for this week');
+function mealById(id){ return S.meals.find(m=>m.id===id); }
+function openMeal(id,isNew){
+  ui.mealId=id; const m=mealById(id);
+  $('mTitle').textContent=isNew?'New meal':'Edit meal'; $('mName').value=m.name; $('mTime').value=m.time||''; $('mNotes').value=m.notes||'';
+  $('mTools').hidden=!!isNew; $('dMeal').showModal();
 }
+$('fMeal').addEventListener('submit',()=>{ const m=mealById(ui.mealId); if(!m) return; m.name=$('mName').value.trim()||'Meal'; m.time=$('mTime').value; m.notes=$('mNotes').value.trim();
+  S.meals.sort((a,b)=>(a.time||'99').localeCompare(b.time||'99')); save(); render(); });
+$('fMeal').addEventListener('click',e=>{
+  const t=e.target.closest('[data-mt]'); if(!t) return; const i=S.meals.findIndex(m=>m.id===ui.mealId); if(i<0) return;
+  if(t.dataset.mt==='up'&&i>0) [S.meals[i-1],S.meals[i]]=[S.meals[i],S.meals[i-1]];
+  else if(t.dataset.mt==='down'&&i<S.meals.length-1) [S.meals[i+1],S.meals[i]]=[S.meals[i],S.meals[i+1]];
+  else if(t.dataset.mt==='dup'){ const c=JSON.parse(JSON.stringify(S.meals[i])); c.id=uid(); c.name+=' (copy)'; S.meals.splice(i+1,0,c); }
+  else if(t.dataset.mt==='del'){ if(!confirm(`Delete ${S.meals[i].name}?`)) return; S.meals.splice(i,1); }
+  else return;
+  save(); $('dMeal').close(); render();
+});
 
-/* ---------- dialogs ---------- */
-function fillCats(sel){ sel.innerHTML=CATS.map(c=>`<option>${esc(c)}</option>`).join(''); }
-fillCats($('iCat')); fillCats($('lCat'));
-
-function openItem(mode,id){
-  ui.itemMode=mode; ui.itemId=id||null;
-  const it=id?S.items.find(i=>i.id===id):null, f=$('fItem'); f.reset();
-  $('dItemTitle').textContent = mode==='add'?'Add item':mode==='restock'?'Restock '+it.name:'Edit '+it.name;
-  $('iQtyLbl').textContent = mode==='edit'?'Quantity in stock':'Quantity bought';
-  $('iPriceWrap').hidden = mode==='edit'; $('iDateWrap').hidden = mode==='edit';
-  $('iDelete').hidden = mode!=='edit';
-  $('iName').readOnly = mode==='restock';
-  $('iDate').value=today();
-  if(it){ $('iName').value=it.name; $('iCat').value=it.cat; $('iUnit').value=it.unit; $('iMin').value=it.min; $('iExp').value=mode==='edit'?(it.expiry||''):'';
-    if(mode==='edit') $('iQty').value=it.qty;
-    else { const last=buysFor(it.id)[0]; if(last){ $('iQty').value=last.qty; $('iUnit').value=last.unit; } }
-  } else { $('iUnit').value='kg'; $('iMin').value=DEFAULT_MIN.kg; }
-  $('dItem').showModal();
+function openPick(mealId,replaceIdx){
+  ui.pickMode={mealId,replaceIdx}; ui.pickCat='All'; $('pickSearch').value='';
+  $('pickTitle').textContent=replaceIdx!=null?'Swap food':'Add to '+mealById(mealId).name; renderPick(); $('dFood').showModal();
 }
-$('iUnit').addEventListener('change',()=>{ if(ui.itemMode==='add') $('iMin').value=+$('iQty').value?minFor(+$('iQty').value,$('iUnit').value):DEFAULT_MIN[$('iUnit').value]; });
-$('iQty').addEventListener('input',()=>{ if(ui.itemMode==='add' && +$('iQty').value) $('iMin').value=minFor(+$('iQty').value,$('iUnit').value); });
-$('iName').addEventListener('change',()=>{ // typed an existing name in "add" → switch to restock
-  if(ui.itemMode!=='add') return; const it=findItem($('iName').value);
-  if(it){ ui.itemMode='restock'; ui.itemId=it.id; $('dItemTitle').textContent='Restock '+it.name; $('iCat').value=it.cat; $('iUnit').value=it.unit; $('iMin').value=it.min; }
-});
-$('fItem').addEventListener('submit',e=>{
-  const name=$('iName').value.trim(), qty=+$('iQty').value||0, unit=$('iUnit').value, cat=$('iCat').value,
-        price=+$('iPrice').value||0, date=$('iDate').value||today(), expiry=$('iExp').value||'', min=$('iMin').value===''?DEFAULT_MIN[unit]:+$('iMin').value;
-  if(!name){ e.preventDefault(); return; }
-  let it = ui.itemId ? S.items.find(i=>i.id===ui.itemId) : findItem(name);
-  if(ui.itemMode==='edit'){
-    Object.assign(it,{name,cat,unit,qty,min,expiry}); save(); render(); toast('Saved'); return;
-  }
-  if(!it){ it={id:uid(),name,cat,unit,qty:0,min,expiry:'',bought:''}; S.items.push(it); }
-  // convert purchased qty into the item's stock unit when they differ (kg <-> g)
-  let addQty=qty;
-  if(unit!==it.unit){
-    if(it.unit==='kg'&&unit==='g') addQty=qty/1000; else if(it.unit==='g'&&unit==='kg') addQty=qty*1000;
-    else if(it.qty<=0){ it.unit=unit; } // stock empty: just switch unit
-  }
-  it.qty=Math.round((Math.max(0,it.qty)+addQty)*1000)/1000; it.cat=cat; it.min=min; it.bought=date; if(expiry) it.expiry=expiry;
-  const prev = priceChange(it.id);
-  S.buys.push({id:uid(),itemId:it.id,name:it.name,cat,date,qty,unit,price,ts:Date.now()});
-  // bought it, so drop open auto entries for it from the shopping list
-  S.list=S.list.filter(l=>!(l.itemId===it.id && !l.checked));
-  save(); render();
-  const ch=priceChange(it.id);
-  if(price && ch!==null && ch>0.10 && ch!==prev) toast(`${it.name} price up ${Math.round(ch*100)}% vs last time`);
-  else toast(ui.itemMode==='add'?'Added':'Restocked');
-});
-$('iDelete').addEventListener('click',()=>{
-  const it=S.items.find(i=>i.id===ui.itemId); if(!it) return;
-  if(!confirm(`Delete ${it.name}? Its purchase history stays in your monthly spend.`)) return;
-  S.items=S.items.filter(i=>i.id!==it.id); S.list=S.list.filter(l=>l.itemId!==it.id);
-  save(); $('dItem').close(); render(); toast('Deleted');
-});
-
-function openUse(id){
-  const it=S.items.find(i=>i.id===id); ui.useId=id;
-  $('dUseTitle').textContent='Used some '+it.name; $('dUseHave').textContent=`In stock: ${q(it.qty)} ${it.unit}`;
-  $('uLbl').textContent=`Amount used (${it.unit})`;
-  $('uQty').value = it.unit==='pieces'?1:it.unit==='g'?100:it.unit==='kg'?0.25:0.25;
-  $('dUse').showModal(); $('uQty').select();
+function renderPick(){
+  const s=$('pickSearch').value.trim().toLowerCase(), F=foods();
+  $('pickCats').innerHTML=['All','Mine',...CATS].map(c=>`<button class="chip ${ui.pickCat===c?'on':''}" data-pcat="${esc(c)}">${esc(c)}</button>`).join('');
+  const keys=Object.keys(F).filter(k=>{ const f=F[k]; if(ui.pickCat==='Mine'&&!S.foods[k]) return false; if(!['All','Mine'].includes(ui.pickCat)&&f.cat!==ui.pickCat) return false;
+    return !s||f.short.toLowerCase().includes(s)||f.name.toLowerCase().includes(s); });
+  $('pickList').innerHTML=keys.map(k=>{ const f=F[k], it=findItem(f.name);
+    return `<button class="pickrow" data-pick="${k}">${tile(f.cat,1)}<div class="grow"><div class="b small">${esc(f.short)}${S.foods[k]?' <span class="tag blue">mine</span>':''}</div>
+      <div class="tiny mute">per ${f.per==='pc'?'piece':'100 '+f.per} · ${f.kcal} kcal · ${f.p} g protein</div></div>${it&&it.qty>0?'<span class="tag green">in stock</span>':''}</button>`; }).join('')
+    ||`<div class="empty">No match. Tap <b>+ My own food</b> to create "${esc($('pickSearch').value)}".</div>`;
 }
-$('fUse').addEventListener('submit',()=>{
-  const it=S.items.find(i=>i.id===ui.useId); if(!it) return;
-  const before=status(it); it.qty=Math.max(0,Math.round((it.qty-(+$('uQty').value||0))*1000)/1000);
-  const after=status(it), added = after!=='ok' && addToList(it);
-  save(); render(); toast(added?`${it.name} ${after==='out'?'is out':'running low'}: added to shopping list`:'Updated');
+$('pickSearch').addEventListener('input',renderPick);
+$('dFood').addEventListener('click',e=>{
+  const c=e.target.closest('[data-pcat]'); if(c){ ui.pickCat=c.dataset.pcat; renderPick(); return; }
+  const p=e.target.closest('[data-pick]'); if(!p) return;
+  const k=p.dataset.pick, m=mealById(ui.pickMode.mealId), f=foods()[k];
+  if(ui.pickMode.replaceIdx!=null){ m.items[ui.pickMode.replaceIdx]={k,a:f.def||(f.per==='pc'?1:100)}; toast('Swapped to '+f.short); }
+  else { m.items.push({k,a:f.def||(f.per==='pc'?1:100)}); toast(f.short+' added'); }
+  save(); $('dFood').close(); render();
 });
 
-$('fList').addEventListener('submit',e=>{
-  const name=$('lName').value.trim(); if(!name){e.preventDefault();return;}
-  const it=findItem(name), qty=+$('lQty').value||0, unit=$('lUnit').value;
-  let price=+$('lPrice').value||0; if(!price && it) price=estPrice(it.id,qty,unit);
-  S.list.push({id:uid(),itemId:it?it.id:null,name:it?it.name:name,cat:$('lCat').value,qty,unit,price,checked:false,auto:false});
-  save(); render(); toast('Added to list');
+function openAmt(mealId,idx){
+  ui.mealId=mealId; ui.idx=idx; const x=mealById(mealId).items[idx], f=foods()[x.k];
+  $('aTitle').textContent=f?f.short:'Food'; $('aInfo').textContent=f?`Per ${f.per==='pc'?'piece':'100 '+f.per}: ${f.kcal} kcal · ${f.p} g protein · ${f.c} g carbs · ${f.f} g fat`:'';
+  $('aLbl').textContent=`Amount (${f&&f.per==='pc'?'pieces':f?f.per:''})`; $('aVal').value=x.a; $('aVal').step=f&&f.per==='pc'?'1':'any'; calcAmt(); $('dAmt').showModal();
+}
+function calcAmt(){ const x=mealById(ui.mealId).items[ui.idx], m=macro(x.k,+$('aVal').value||0), h=amtHint(x.k,+$('aVal').value||0);
+  $('aCalc').innerHTML=`<div class="tile sm">${ic('flame')}</div><div class="small"><b>${Math.round(m.k)} kcal</b> · ${Math.round(m.p*10)/10} g protein · ${Math.round(m.c)} g carbs · ${Math.round(m.f)} g fat${h?`<br><span class="mute">${h}</span>`:''}</div>`; }
+$('aVal').addEventListener('input',calcAmt);
+$('fAmt').addEventListener('submit',()=>{ const v=+$('aVal').value; const m=mealById(ui.mealId); if(v>0) m.items[ui.idx].a=v; else m.items.splice(ui.idx,1); save(); render(); });
+$('aDel').addEventListener('click',()=>{ mealById(ui.mealId).items.splice(ui.idx,1); save(); $('dAmt').close(); render(); toast('Removed'); });
+$('aSwap').addEventListener('click',()=>{ $('dAmt').close(); openPick(ui.mealId,ui.idx); });
+
+function openCustom(key){
+  ui.customKey=key||null; const f=key?S.foods[key]:null; $('fCustom').reset();
+  $('cTitle').textContent=f?'Edit '+f.short:'My own food'; $('cDel').hidden=!f;
+  if(f){ $('cName').value=f.short; $('cPer').value=f.per; $('cCat').value=f.cat; $('cK').value=f.kcal; $('cP').value=f.p; $('cC').value=f.c; $('cF').value=f.f; }
+  else if($('dFood').open && $('pickSearch').value) $('cName').value=$('pickSearch').value;
+  $('dCustom').showModal();
+}
+$('fCustom').addEventListener('submit',()=>{
+  const name=$('cName').value.trim(); if(!name) return;
+  const key=ui.customKey||'c_'+uid(), per=$('cPer').value;
+  S.foods[key]={short:name,name,cat:$('cCat').value,per,kcal:+$('cK').value||0,p:+$('cP').value||0,c:+$('cC').value||0,f:+$('cF').value||0,def:per==='pc'?1:100};
+  save(); render(); if($('dFood').open) renderPick(); toast('Food saved');
 });
-$('lName').addEventListener('change',()=>{
-  const it=findItem($('lName').value); if(!it) return;
-  const last=buysFor(it.id)[0]; $('lCat').value=it.cat; $('lUnit').value=last?last.unit:it.unit;
-  if(!$('lQty').value) $('lQty').value=last?last.qty:1;
-  const p=estPrice(it.id,+$('lQty').value,$('lUnit').value); if(p) $('lPrice').value=p;
+$('cDel').addEventListener('click',()=>{
+  const k=ui.customKey, used=S.meals.some(m=>m.items.some(x=>x.k===k));
+  if(!confirm(used?'This food is in your plan. Delete it and remove it from your meals?':'Delete this food?')) return;
+  delete S.foods[k]; S.meals.forEach(m=>m.items=m.items.filter(x=>x.k!==k)); save(); $('dCustom').close(); render(); toast('Deleted');
 });
 
-$('fPlan').addEventListener('submit',()=>{ S.plan=$('pText').value; save(); renderPlan(); toast('Plan saved'); });
-$('pDefault').addEventListener('click',()=>{ $('pText').value=DEFAULT_PLAN; });
+$('fNotes').addEventListener('submit',()=>{ S.notes=$('nText').value; save(); render(); toast('Notes saved'); });
+$('fWeight').addEventListener('submit',()=>{ const kg=+$('wVal').value, date=$('wDate').value||today(); if(!kg) return;
+  S.weights=S.weights.filter(w=>w.date!==date); S.weights.push({date,kg}); if(S.profile&&date===today()) S.profile.wt=kg; save(); render(); toast('Weight logged'); });
 
+/* ================= settings ================= */
+function openSettings(){ $('sName').value=S.settings.name; $('sBudget').value=S.budget; $('sDark').checked=S.settings.dark; $('sDeduct').checked=S.settings.deduct; $('dSettings').showModal(); }
+$('fSettings').addEventListener('submit',()=>{ S.settings.name=$('sName').value.trim(); S.settings.dark=$('sDark').checked; S.settings.deduct=$('sDeduct').checked;
+  const b=+$('sBudget').value; if(b>=0) S.budget=b; save(); render(); toast('Settings saved'); });
+$('sDark').addEventListener('change',()=>{ document.documentElement.dataset.theme=$('sDark').checked?'dark':'light'; });
+function exportData(){ const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([JSON.stringify(S,null,1)],{type:'application/json'})); a.download=`diet-pantry-backup-${today()}.json`; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),1000); }
+$('importFile').addEventListener('change',e=>{
+  const f=e.target.files[0]; if(!f) return;
+  f.text().then(t=>{ const d=JSON.parse(t); if(!d||!Array.isArray(d.items)) throw 0; if(!confirm('Replace everything on this phone with the backup?')) return;
+    localStorage.setItem(KEY,JSON.stringify(d)); S=load(); save(); closeAll(); render(); toast('Backup restored');
+  }).catch(()=>alert('That file is not a Diet Pantry backup.')).finally(()=>{ e.target.value=''; });
+});
+
+/* ================= routing & actions ================= */
+function closeAll(){ document.querySelectorAll('dialog[open]').forEach(d=>d.close()); }
+function setTab(t){ ui.tab=t; document.querySelectorAll('section.view').forEach(s=>s.classList.toggle('on',s.id==='v-'+t));
+  document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.tab===t)); window.scrollTo(0,0);
+  history.replaceState(null,'',t==='home'?location.pathname:'#'+t); }
+$('tabs').addEventListener('click',e=>{ const b=e.target.closest('button[data-tab]'); if(b) setTab(b.dataset.tab); });
 document.querySelectorAll('[data-close]').forEach(b=>b.addEventListener('click',()=>b.closest('dialog').close()));
-
-/* ---------- actions ---------- */
-function setTab(t){
-  ui.tab=t;
-  document.querySelectorAll('section.view').forEach(s=>s.classList.toggle('on',s.id==='v-'+t));
-  document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.tab===t));
-  window.scrollTo(0,0);
-}
-document.getElementById('tabs').addEventListener('click',e=>{ const b=e.target.closest('button[data-tab]'); if(b) setTab(b.dataset.tab); });
+document.querySelectorAll('dialog').forEach(d=>d.addEventListener('click',e=>{ if(e.target===d) d.close(); })); // tap backdrop to close
 
 document.addEventListener('click',e=>{
+  const g=e.target.closest('[data-goto]'); if(g){ setTab(g.dataset.goto); return; }
   const chip=e.target.closest('[data-cat]'); if(chip){ ui.cat=chip.dataset.cat; renderStock(); return; }
-  const el=e.target.closest('[data-act]'); if(!el) return;
+  const el=e.target.closest('[data-act]'); if(!el||el.tagName==='INPUT') return;
   const id=el.dataset.id, act=el.dataset.act;
   switch(act){
     case 'add': openItem('add'); break;
     case 'restock': openItem('restock',id); break;
     case 'edit': openItem('edit',id); break;
+    case 'detail': openDetail(id); break;
     case 'use': openUse(id); break;
-    case 'finish': { const it=S.items.find(i=>i.id===id); it.qty=0; const added=addToList(it); save(); render(); toast(`${it.name} finished${added?': added to shopping list':''}`); break; }
-    case 'tick': { const l=S.list.find(x=>x.id===id); l.checked=el.checked; save(); render(); break; }
+    case 'finish': { const it=S.items.find(i=>i.id===id); it.qty=0; const a=addToList(it); save(); render(); toast(`${it.name} finished${a?': added to shopping list':''}`); break; }
+    case 'tick': { const l=S.list.find(x=>x.id===id); l.checked=!l.checked; save(); renderList(); break; }
     case 'ldel': S.list=S.list.filter(x=>x.id!==id); save(); render(); break;
-    case 'listRefresh': { const n=refillList(); save(); render(); toast(n?`Added ${n} item${n>1?'s':''}`:'Nothing low right now'); break; }
+    case 'listRefresh': { const n=refillList(); save(); render(); toast(n?`Added ${n} item${n>1?'s':''}`:'Nothing is low right now'); break; }
+    case 'planToList': { const n=planToList(); save(); render(); toast(n?`Added ${n} item${n>1?'s':''} for this week's plan`:'You have everything for this week'); if(n&&ui.tab!=='list') setTimeout(()=>setTab('list'),500); break; }
     case 'listAdd': $('fList').reset(); $('lUnit').value='kg'; $('dList').showModal(); break;
-    case 'listClear': if(S.list.length && confirm('Clear the whole shopping list?')){ S.list=[]; save(); render(); } break;
+    case 'listClear': if(confirm('Clear the whole shopping list?')){ S.list=[]; save(); render(); } break;
     case 'listDone': doneShopping(); break;
     case 'monPrev': ui.month=shiftMonth(ui.month,-1); renderBudget(); break;
     case 'monNext': ui.month=shiftMonth(ui.month,1); renderBudget(); break;
-    case 'saveBudget': { const v=+$('budgetInput').value; if(v>=0){ S.budget=v; save(); render(); toast('Budget saved'); } break; }
+    case 'eat': {
+      const d=today(), ids=S.log[d]=S.log[d]||[], m=mealById(id), on=!ids.includes(id);
+      if(on) ids.push(id); else ids.splice(ids.indexOf(id),1);
+      let msg=on?`${m.name} done`:`${m.name} unmarked`;
+      if(S.settings.deduct){ const r=applyMealStock(m,on?1:-1); if(r.n) msg+=` · stock ${on?'reduced':'restored'}`; if(r.added) msg+=` · ${r.added} added to list`; }
+      save(); render(); toast(msg); break; }
+    case 'step': { const m=mealById(id), x=m.items[+el.dataset.idx], f=foods()[x.k], s=stepFor(x.k);
+      x.a=Math.max(f&&f.per==='pc'?1:s,Math.round((x.a+s*(+el.dataset.d))*100)/100); save(); renderPlan(); break; }
+    case 'amt': openAmt(id,+el.dataset.idx); break;
+    case 'pick': openPick(id,null); break;
+    case 'editMeal': openMeal(id); break;
+    case 'addMeal': { const m={id:uid(),name:'New meal',time:'',items:[],notes:''}; S.meals.push(m); save(); render(); openMeal(m.id,true); break; }
     case 'buildPlan': openBuild(); break;
-    case 'planToList': planToList(); break;
-    case 'editPlan': $('pText').value=S.plan; $('dPlan').showModal(); break;
+    case 'targets': openTargets(); break;
+    case 'notes': $('nText').value=S.notes; $('dNotes').showModal(); break;
+    case 'newCustom': openCustom(); break;
+    case 'editCustom': openCustom(el.dataset.key); break;
+    case 'weigh': { const l=S.weights.slice().sort((a,b)=>b.date.localeCompare(a.date))[0]; $('wVal').value=l?l.kg:(S.profile?S.profile.wt:''); $('wDate').value=today(); $('dWeight').showModal(); break; }
+    case 'settings': openSettings(); break;
     case 'export': exportData(); break;
     case 'import': $('importFile').click(); break;
-    case 'reset': if(confirm('Erase ALL items, prices and lists from this phone? This cannot be undone.')){ S=blank(); save(); render(); toast('All data erased'); } break;
+    case 'reset': if(confirm('Erase ALL items, prices, plan and lists from this phone? This cannot be undone.')){ localStorage.removeItem(KEY); S=load(); save(); closeAll(); render(); toast('All data erased'); } break;
   }
 });
-document.addEventListener('change',e=>{
-  if(e.target.dataset.act==='lprice'){ const l=S.list.find(x=>x.id===e.target.dataset.id); if(l){ l.price=+e.target.value||0; save(); render(); } }
-});
+document.addEventListener('change',e=>{ if(e.target.dataset.act==='lprice'){ const l=S.list.find(x=>x.id===e.target.dataset.id); if(l){ l.price=+e.target.value||0; save(); renderList(); } } });
 
-function doneShopping(){
-  const done=S.list.filter(l=>l.checked); if(!done.length) return;
-  const total=done.reduce((s,l)=>s+(+l.price||0),0);
-  if(!confirm(`Add ${done.length} ticked item${done.length>1?'s':''} to stock and log ${rs(total)} as spent today?`)) return;
-  const d=today();
-  done.forEach(l=>{
-    let it = l.itemId ? S.items.find(i=>i.id===l.itemId) : findItem(l.name);
-    if(!it){ it={id:uid(),name:l.name,cat:l.cat,unit:l.unit,qty:0,min:minFor(l.qty,l.unit),expiry:'',bought:''}; S.items.push(it); }
-    let add=l.qty; if(l.unit!==it.unit){ if(it.unit==='kg'&&l.unit==='g') add/=1000; else if(it.unit==='g'&&l.unit==='kg') add*=1000; else if(it.qty<=0) it.unit=l.unit; }
-    it.qty=Math.round((Math.max(0,it.qty)+add)*1000)/1000; it.bought=d;
-    S.buys.push({id:uid(),itemId:it.id,name:it.name,cat:it.cat,date:d,qty:l.qty,unit:l.unit,price:+l.price||0,ts:Date.now()});
-  });
-  S.list=S.list.filter(l=>!l.checked);
-  save(); render();
-  const up=done.map(l=>findItem(l.name)).filter(it=>it && (priceChange(it.id)||0)>0.10);
-  toast(up.length?`Price up >10%: ${up.map(i=>i.name).join(', ')}`:'Stock updated');
-}
-
-function exportData(){
-  const blob=new Blob([JSON.stringify(S,null,1)],{type:'application/json'});
-  const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=`diet-pantry-backup-${today()}.json`; a.click();
-  setTimeout(()=>URL.revokeObjectURL(a.href),1000);
-}
-$('importFile').addEventListener('change',e=>{
-  const f=e.target.files[0]; if(!f) return;
-  f.text().then(t=>{ const d=JSON.parse(t); if(!d||!Array.isArray(d.items)) throw 0;
-    if(!confirm('Replace everything on this phone with the backup?')) return;
-    S=Object.assign(blank(),d); save(); render(); toast('Backup restored');
-  }).catch(()=>alert('That file is not a Diet Pantry backup.')).finally(()=>{e.target.value='';});
-});
-
-/* ---------- boot ---------- */
-render();
+/* ================= boot ================= */
+save(); render();
+if(['plan','stock','list','budget'].includes(location.hash.slice(1))) setTab(location.hash.slice(1));
 if('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script>
 </body>
