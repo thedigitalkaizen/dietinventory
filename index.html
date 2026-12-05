@@ -1,0 +1,880 @@
+<!DOCTYPE html>
+<!--
+  DIET PANTRY — weekly grocery inventory + price tracker (single file, no backend)
+  ===========================================================================
+  DEPLOY ON GITHUB PAGES (free):
+    1. Create a public repo (e.g. "dietinventory") on github.com.
+    2. Upload this index.html (and the small sw.js next to it, which makes the
+       app work offline) to the repo root. Commit.
+    3. Repo → Settings → Pages → "Deploy from a branch" → Branch: main, folder: / (root) → Save.
+    4. Wait ~1 minute. Your app is at https://<your-username>.github.io/<repo-name>/
+    5. On your phone, open that link in Chrome → ⋮ menu → "Add to Home screen".
+  DATA: everything is stored in this browser's localStorage on your phone.
+        Clearing site data deletes it — use Budget → "Export backup" now and then.
+  OFFLINE: after the first visit, sw.js caches the page so it opens without internet.
+           (If sw.js is missing, the app still works, just not offline.)
+-->
+<html lang="en-IN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f1211">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Diet Pantry</title>
+<style>
+:root{
+  --bg:#0f1211;--card:#171b1a;--card2:#1d2220;--line:#262d2a;--text:#e6ebe8;--mute:#8b9691;
+  --acc:#62c08c;--acc-ink:#0b1a12;--warn:#e2b54e;--bad:#e2675e;--r:12px;
+}
+*{box-sizing:border-box;margin:0}
+html{-webkit-text-size-adjust:100%}
+body{background:var(--bg);color:var(--text);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding-bottom:calc(72px + env(safe-area-inset-bottom))}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none}
+.wrap{max-width:1120px;margin:0 auto;padding:16px 14px}
+header.top{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:14px}
+header.top h1{font-size:19px;font-weight:650;letter-spacing:-.01em}
+header.top .sub{color:var(--mute);font-size:13px}
+.grid{display:grid;gap:16px}
+.grid>main,.grid>aside{min-width:0}
+@media(min-width:920px){
+  .grid{grid-template-columns:1fr 330px;align-items:start}
+  aside.plan{display:block!important;position:sticky;top:16px}
+  nav.tabs button[data-tab=plan]{display:none}
+  body{padding-bottom:0}
+  nav.tabs{position:static!important;border:1px solid var(--line)!important;border-radius:var(--r);margin-bottom:14px;padding:4px!important}
+}
+section.view{display:none}
+section.view.on{display:block}
+aside.plan{display:none}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:14px}
+.card+.card{margin-top:12px}
+h2{font-size:15px;font-weight:600;margin-bottom:10px}
+h3{font-size:13px;font-weight:600;color:var(--mute);margin:14px 0 8px}
+.row{display:flex;align-items:center;gap:8px}
+.between{justify-content:space-between}
+.wrapf{flex-wrap:wrap}
+.mute{color:var(--mute)}
+.small{font-size:13px}
+.num{font-variant-numeric:tabular-nums}
+.btn{background:var(--card2);border:1px solid var(--line);border-radius:9px;padding:8px 12px;font-size:14px;white-space:nowrap}
+.btn:active{transform:translateY(1px)}
+.btn.pri{background:var(--acc);border-color:var(--acc);color:var(--acc-ink);font-weight:600}
+.btn.sm{padding:5px 9px;font-size:13px}
+.btn.danger{color:var(--bad)}
+.btn.full{width:100%}
+.chips{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;margin-bottom:10px;scrollbar-width:none}
+.chip{flex:none;padding:5px 11px;border-radius:99px;border:1px solid var(--line);font-size:13px;color:var(--mute)}
+.chip.on{background:var(--text);color:var(--bg);border-color:var(--text)}
+.dot{width:10px;height:10px;border-radius:50%;flex:none}
+.ok{background:var(--acc)}.low{background:var(--warn)}.out{background:var(--bad)}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:10px 12px}
+.stat b{display:block;font-size:20px;font-weight:650}
+.stat span{font-size:12px;color:var(--mute)}
+.item{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center;padding:11px 0;border-top:1px solid var(--line)}
+.item:first-child{border-top:0}
+.item .name{font-weight:550}
+.item .meta{font-size:12.5px;color:var(--mute)}
+.item .acts{display:flex;gap:6px;grid-column:2/4;flex-wrap:wrap}
+.tag{display:inline-block;font-size:11.5px;padding:1px 7px;border-radius:6px;background:var(--card2);color:var(--mute);border:1px solid var(--line)}
+.tag.bad{color:var(--bad);border-color:#4a2a27}
+.tag.warn{color:var(--warn);border-color:#4a3f22}
+.tag.good{color:var(--acc);border-color:#21402f}
+.empty{color:var(--mute);text-align:center;padding:22px 8px;font-size:14px}
+table{width:100%;border-collapse:collapse;font-size:13.5px}
+td,th{padding:6px 4px;text-align:left;border-top:1px solid var(--line)}
+th{font-weight:500;color:var(--mute);font-size:12px;border-top:0}
+td.r,th.r{text-align:right}
+.pitem{padding:12px 0;border-top:1px solid var(--line)}
+.pitem:first-child{border-top:0}
+.alert{border-left:3px solid var(--bad);background:#24191a;padding:9px 11px;border-radius:8px;font-size:13.5px;margin-bottom:6px}
+.li{display:grid;grid-template-columns:auto 1fr auto auto;gap:10px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+.li:first-child{border-top:0}
+.li input[type=checkbox]{width:22px;height:22px;accent-color:var(--acc)}
+.li.done .lname{text-decoration:line-through;color:var(--mute)}
+.li .price{width:78px;text-align:right}
+.big{font-size:28px;font-weight:700;letter-spacing:-.02em}
+.bar{height:10px;background:var(--card2);border-radius:99px;overflow:hidden;border:1px solid var(--line)}
+.bar i{display:block;height:100%;background:var(--acc);border-radius:99px}
+.chart .crow{display:grid;grid-template-columns:96px 1fr 64px;gap:8px;align-items:center;font-size:13px;margin:7px 0}
+.chart .track{height:18px;background:var(--card2);border-radius:5px;overflow:hidden}
+.chart .track i{display:block;height:100%;border-radius:5px}
+input.f,select.f,textarea.f{width:100%;background:var(--bg);border:1px solid var(--line);border-radius:9px;padding:9px 10px;font-size:16px}
+textarea.f{min-height:300px;font-family:ui-monospace,Consolas,monospace;font-size:13px}
+label.l{display:block;font-size:12.5px;color:var(--mute);margin:10px 0 4px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+dialog{background:var(--card);color:var(--text);border:1px solid var(--line);border-radius:16px;padding:18px;width:min(440px,calc(100% - 24px));max-height:calc(100% - 24px)}
+dialog::backdrop{background:rgba(0,0,0,.6)}
+dialog h2{font-size:17px}
+.dacts{display:flex;gap:8px;justify-content:flex-end;margin-top:16px}
+nav.tabs{position:fixed;left:0;right:0;bottom:0;z-index:5;display:flex;background:var(--card);border-top:1px solid var(--line);padding:6px 6px calc(6px + env(safe-area-inset-bottom))}
+nav.tabs button{flex:1;padding:8px 2px;border-radius:9px;font-size:12.5px;color:var(--mute);display:flex;flex-direction:column;align-items:center;gap:3px}
+nav.tabs button svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+nav.tabs button.on{color:var(--text);background:var(--card2)}
+nav.tabs .badge{font-size:10px;background:var(--warn);color:#1a1405;border-radius:99px;padding:0 5px;margin-left:2px;font-weight:700}
+.plan-body .meal{padding:9px 0;border-top:1px solid var(--line)}
+.plan-body .meal:first-child{border-top:0}
+.plan-body .when{font-size:12px;color:var(--acc);font-weight:600}
+.plan-body ul{padding-left:18px;margin-top:3px}
+.plan-body li{margin:2px 0}
+.plan-body p{margin:3px 0}
+.toast{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--text);color:var(--bg);padding:9px 16px;border-radius:10px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:20}
+.toast.on{opacity:1}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <h1>Diet Pantry</h1>
+    <span class="sub" id="hdrDate"></span>
+  </header>
+
+  <nav class="tabs" id="tabs">
+    <button data-tab="stock" class="on"><svg viewBox="0 0 24 24"><path d="M3 7l9-4 9 4-9 4-9-4z"/><path d="M3 7v10l9 4 9-4V7"/><path d="M12 11v10"/></svg>Stock</button>
+    <button data-tab="list"><svg viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2"/></svg><span>List<span id="listBadge"></span></span></button>
+    <button data-tab="prices"><svg viewBox="0 0 24 24"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg>Prices</button>
+    <button data-tab="budget"><svg viewBox="0 0 24 24"><rect x="3" y="12" width="4" height="8"/><rect x="10" y="7" width="4" height="13"/><rect x="17" y="3" width="4" height="17"/></svg>Budget</button>
+    <button data-tab="plan"><svg viewBox="0 0 24 24"><path d="M5 3h11l3 3v15H5z"/><path d="M9 9h6M9 13h6M9 17h4"/></svg>Plan</button>
+  </nav>
+
+  <div class="grid">
+    <main>
+      <!-- STOCK -->
+      <section class="view on" id="v-stock">
+        <div class="stats" id="stockStats"></div>
+        <div class="card">
+          <div class="row between" style="margin-bottom:10px">
+            <h2 style="margin:0">Inventory</h2>
+            <button class="btn pri sm" data-act="add">+ Add item</button>
+          </div>
+          <div class="chips" id="catChips"></div>
+          <div id="stockList"></div>
+        </div>
+      </section>
+
+      <!-- SHOPPING LIST -->
+      <section class="view" id="v-list">
+        <div class="card">
+          <div class="row between">
+            <div><div class="mute small">Estimated cost</div><div class="big num" id="listEst">₹0</div></div>
+            <div style="text-align:right"><div class="mute small">Left after trip</div><div class="num" id="listAfter" style="font-weight:600;font-size:17px"></div></div>
+          </div>
+          <div class="row wrapf" style="margin-top:12px">
+            <button class="btn sm" data-act="listRefresh">Refill from low stock</button>
+            <button class="btn sm" data-act="listAdd">+ Extra item</button>
+            <button class="btn sm danger" data-act="listClear" style="margin-left:auto">Clear</button>
+          </div>
+        </div>
+        <div class="card">
+          <div class="mute small" style="margin-bottom:4px">Tick as you shop. The price box is what you actually paid (pre-filled with the estimate).</div>
+          <div id="shopList"></div>
+          <button class="btn pri full" data-act="listDone" id="listDoneBtn" style="margin-top:12px">Done shopping: add ticked items to stock</button>
+        </div>
+      </section>
+
+      <!-- PRICES -->
+      <section class="view" id="v-prices">
+        <div class="card" id="priceAlerts"></div>
+        <div class="card">
+          <h2>Price history <span class="mute small">(last 3 buys, ₹ per kg / litre / piece)</span></h2>
+          <div id="priceList"></div>
+        </div>
+      </section>
+
+      <!-- BUDGET -->
+      <section class="view" id="v-budget">
+        <div class="card">
+          <div class="row between">
+            <button class="btn sm" data-act="monPrev" aria-label="Previous month">‹</button>
+            <b id="monLabel"></b>
+            <button class="btn sm" data-act="monNext" aria-label="Next month">›</button>
+          </div>
+          <div class="stats" style="margin:14px 0 10px">
+            <div class="stat"><span>Budget</span><b class="num" id="bBudget"></b></div>
+            <div class="stat"><span>Spent</span><b class="num" id="bSpent"></b></div>
+            <div class="stat"><span>Remaining</span><b class="num" id="bLeft"></b></div>
+          </div>
+          <div class="bar"><i id="bBar"></i></div>
+          <div class="mute small" id="bPace" style="margin-top:8px"></div>
+        </div>
+        <div class="card">
+          <h2>Spend by category</h2>
+          <div class="chart" id="catChart"></div>
+        </div>
+        <div class="card" id="expiryCard"></div>
+        <div class="card">
+          <h2>Settings &amp; backup</h2>
+          <label class="l" for="budgetInput">Monthly budget (₹)</label>
+          <div class="row"><input class="f num" id="budgetInput" type="number" inputmode="numeric" min="0" step="100"><button class="btn" data-act="saveBudget">Save</button></div>
+          <div class="row wrapf" style="margin-top:14px">
+            <button class="btn sm" data-act="export">Export backup</button>
+            <button class="btn sm" data-act="import">Import backup</button>
+            <button class="btn sm danger" data-act="reset" style="margin-left:auto">Erase all data</button>
+          </div>
+          <input type="file" id="importFile" accept="application/json,.json" hidden>
+        </div>
+      </section>
+
+      <!-- PLAN (mobile tab) -->
+      <section class="view" id="v-plan"></section>
+    </main>
+
+    <aside class="plan" id="planAside"></aside>
+  </div>
+</div>
+
+<!-- Add / restock / edit item -->
+<dialog id="dItem">
+  <form method="dialog" id="fItem">
+    <h2 id="dItemTitle">Add item</h2>
+    <label class="l" for="iName">Name</label>
+    <input class="f" id="iName" list="nameList" required autocomplete="off" placeholder="e.g. Eggs, Chicken breast, Oats">
+    <div class="two">
+      <div><label class="l" for="iCat">Category</label><select class="f" id="iCat"></select></div>
+      <div><label class="l" for="iUnit">Unit</label><select class="f" id="iUnit"><option value="kg">kg</option><option value="g">g</option><option value="pieces">pieces</option><option value="litre">litre</option></select></div>
+    </div>
+    <div class="two">
+      <div><label class="l" for="iQty" id="iQtyLbl">Quantity bought</label><input class="f num" id="iQty" type="number" inputmode="decimal" min="0" step="any" required></div>
+      <div id="iPriceWrap"><label class="l" for="iPrice">Price paid (₹, total)</label><input class="f num" id="iPrice" type="number" inputmode="decimal" min="0" step="any" placeholder="optional"></div>
+    </div>
+    <div class="two">
+      <div id="iDateWrap"><label class="l" for="iDate">Purchase date</label><input class="f" id="iDate" type="date"></div>
+      <div><label class="l" for="iExp">Expiry date</label><input class="f" id="iExp" type="date"></div>
+    </div>
+    <label class="l" for="iMin">Mark "running low" at or below</label>
+    <input class="f num" id="iMin" type="number" inputmode="decimal" min="0" step="any">
+    <div class="dacts">
+      <button type="button" class="btn danger" id="iDelete" style="margin-right:auto" hidden>Delete</button>
+      <button type="button" class="btn" data-close>Cancel</button>
+      <button type="submit" class="btn pri" id="iSubmit">Save</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Use amount -->
+<dialog id="dUse">
+  <form method="dialog" id="fUse">
+    <h2 id="dUseTitle">Use</h2>
+    <p class="mute small" id="dUseHave"></p>
+    <label class="l" for="uQty" id="uLbl">Amount used</label>
+    <input class="f num" id="uQty" type="number" inputmode="decimal" min="0" step="any" required>
+    <div class="dacts">
+      <button type="button" class="btn" data-close>Cancel</button>
+      <button type="submit" class="btn pri">Use</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Shopping list extra item -->
+<dialog id="dList">
+  <form method="dialog" id="fList">
+    <h2>Add to shopping list</h2>
+    <label class="l" for="lName">Item</label>
+    <input class="f" id="lName" list="nameList" required autocomplete="off">
+    <div class="two">
+      <div><label class="l" for="lQty">Quantity</label><input class="f num" id="lQty" type="number" inputmode="decimal" min="0" step="any" required></div>
+      <div><label class="l" for="lUnit">Unit</label><select class="f" id="lUnit"><option value="kg">kg</option><option value="g">g</option><option value="pieces">pieces</option><option value="litre">litre</option></select></div>
+    </div>
+    <div class="two">
+      <div><label class="l" for="lCat">Category</label><select class="f" id="lCat"></select></div>
+      <div><label class="l" for="lPrice">Est. price (₹)</label><input class="f num" id="lPrice" type="number" inputmode="decimal" min="0" step="any"></div>
+    </div>
+    <div class="dacts">
+      <button type="button" class="btn" data-close>Cancel</button>
+      <button type="submit" class="btn pri">Add</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Edit diet plan -->
+<dialog id="dPlan" style="width:min(640px,calc(100% - 24px))">
+  <form method="dialog" id="fPlan">
+    <h2>Edit diet plan</h2>
+    <p class="mute small">Lines starting with <b>#</b> are meal headings, lines starting with <b>-</b> are bullet points.</p>
+    <textarea class="f" id="pText" style="margin-top:8px"></textarea>
+    <div class="dacts">
+      <button type="button" class="btn" id="pDefault" style="margin-right:auto">Restore sample</button>
+      <button type="button" class="btn" data-close>Cancel</button>
+      <button type="submit" class="btn pri">Save</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Diet plan builder -->
+<dialog id="dBuild" style="width:min(560px,calc(100% - 24px))">
+  <form method="dialog" id="fBuild">
+    <h2>Build my diet plan</h2>
+    <p class="mute small">Fill in your details and I'll suggest an Indian fat-loss plan. You can edit every line afterwards.</p>
+    <div class="two">
+      <div><label class="l" for="bSex">Sex</label><select class="f" id="bSex"><option value="m">Male</option><option value="f">Female</option></select></div>
+      <div><label class="l" for="bAge">Age</label><input class="f num" id="bAge" type="number" inputmode="numeric" min="15" max="90" required></div>
+    </div>
+    <div class="two">
+      <div><label class="l" for="bWt">Weight (kg)</label><input class="f num" id="bWt" type="number" inputmode="decimal" min="30" max="250" step="any" required></div>
+      <div><label class="l" for="bHt">Height (cm)</label><input class="f num" id="bHt" type="number" inputmode="decimal" min="120" max="230" step="any" required></div>
+    </div>
+    <div class="two">
+      <div><label class="l" for="bGoalWt">Goal weight (kg)</label><input class="f num" id="bGoalWt" type="number" inputmode="decimal" min="30" max="250" step="any"></div>
+      <div><label class="l" for="bAct">Daily activity</label><select class="f" id="bAct">
+        <option value="1.2">Desk job, little exercise</option>
+        <option value="1.375" selected>Light: walks / gym 1-3x</option>
+        <option value="1.55">Moderate: gym 3-5x</option>
+        <option value="1.725">Very active: 6-7x / physical job</option></select></div>
+    </div>
+    <div class="two">
+      <div><label class="l" for="bPref">Food preference</label><select class="f" id="bPref">
+        <option value="nonveg">Non-veg (chicken, fish, eggs)</option>
+        <option value="egg">Eggetarian</option>
+        <option value="veg">Vegetarian</option></select></div>
+      <div><label class="l" for="bPace">Fat-loss pace</label><select class="f" id="bPace">
+        <option value="0.15">Gentle (~0.25-0.4 kg/week)</option>
+        <option value="0.2" selected>Steady (~0.4-0.6 kg/week)</option>
+        <option value="0.25">Faster (~0.6-0.8 kg/week)</option></select></div>
+    </div>
+    <label class="l" for="bStaple">Main carb at dinner</label>
+    <select class="f" id="bStaple"><option value="roti">Roti / phulka</option><option value="rice">Rice</option></select>
+    <div class="card" id="bPreview" style="margin-top:14px;background:var(--bg)"></div>
+    <div class="dacts">
+      <button type="button" class="btn" data-close>Cancel</button>
+      <button type="submit" class="btn pri">Use this plan</button>
+    </div>
+  </form>
+</dialog>
+
+<datalist id="nameList"></datalist>
+<div class="toast" id="toast"></div>
+
+<script>
+"use strict";
+/* ---------- constants ---------- */
+const KEY = 'dietPantry.v1';
+const CATS = ['Protein','Carbs','Vegetables','Fruits','Nuts & Seeds','Spices','Others'];
+const CAT_COLORS = {'Protein':'#62c08c','Carbs':'#d9a441','Vegetables':'#4fa3c7','Fruits':'#d06b8e','Nuts & Seeds':'#b38a5e','Spices':'#c9653e','Others':'#8b9691'};
+const DEFAULT_MIN = {kg:0.5, g:200, pieces:4, litre:0.5};
+const DEFAULT_PLAN = `# Early morning (6:30)
+- 1 glass warm water + lemon
+- 5 soaked almonds
+
+# Breakfast (8:00)
+- 40 g oats cooked in water / 150 ml toned milk
+- 3 egg whites + 1 whole egg (bhurji or boiled)
+
+# Mid-morning (11:00)
+- 1 fruit (apple / guava / papaya bowl)
+- Green tea, no sugar
+
+# Lunch (1:30)
+- 1 katori rice (cooked) OR 2 phulka
+- 150 g chicken / fish curry (less oil)
+- 1 katori dal + big salad (cucumber, onion, tomato)
+
+# Evening (5:00)
+- 1 tbsp roasted chana or peanuts
+- Black coffee / tea, no sugar
+
+# Dinner (8:00)
+- 150 g grilled chicken / fish OR 100 g paneer
+- 1 bowl sabzi (beans, cabbage, palak)
+- 1 phulka (optional)
+
+# Daily targets
+- Approx 1600 kcal, 110-130 g protein
+- 3-4 litres water, 8-10k steps
+- Sample plan: edit it to match what your dietician gave you.`;
+
+/* ---------- state ---------- */
+let S = load();
+let ui = {tab:'stock', cat:'All', month: today().slice(0,7), itemMode:null, itemId:null, useId:null};
+
+function blank(){ return {items:[], buys:[], list:[], budget:3000, plan:DEFAULT_PLAN, profile:null, groceries:[], targets:null}; }
+function load(){
+  try{ const d = JSON.parse(localStorage.getItem(KEY)); if(d && Array.isArray(d.items)) return Object.assign(blank(), d); }catch(e){}
+  return blank();
+}
+function save(){ localStorage.setItem(KEY, JSON.stringify(S)); }
+
+/* ---------- helpers ---------- */
+function today(){ const d=new Date(); d.setMinutes(d.getMinutes()-d.getTimezoneOffset()); return d.toISOString().slice(0,10); }
+function uid(){ return Date.now().toString(36)+Math.random().toString(36).slice(2,7); }
+function esc(s){ return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function rs(n){ return '₹'+Math.round(n||0).toLocaleString('en-IN'); }
+function rs1(n){ return '₹'+(n>=100?Math.round(n):Math.round(n*10)/10).toLocaleString('en-IN'); }
+function q(n){ return (Math.round(n*100)/100).toLocaleString('en-IN'); }
+function $(id){ return document.getElementById(id); }
+function daysTo(ds){ return Math.round((new Date(ds+'T00:00')-new Date(today()+'T00:00'))/864e5); }
+function fmtDate(ds){ if(!ds) return ''; const d=new Date(ds+'T00:00'); return d.toLocaleDateString('en-IN',{day:'numeric',month:'short'}); }
+function monthName(m){ const [y,mo]=m.split('-'); return new Date(+y,+mo-1,1).toLocaleDateString('en-IN',{month:'long',year:'numeric'}); }
+function shiftMonth(m,d){ const [y,mo]=m.split('-').map(Number); const dt=new Date(y,mo-1+d,1); return dt.getFullYear()+'-'+String(dt.getMonth()+1).padStart(2,'0'); }
+function baseUnit(u){ return u==='kg'||u==='g'?'kg':u==='litre'?'L':'pc'; }
+function toBase(qty,u){ return u==='g'?qty/1000:qty; }
+function unitPrice(b){ const bq=toBase(b.qty,b.unit); return bq>0 ? b.price/bq : 0; }
+function findItem(name){ const n=name.trim().toLowerCase(); return S.items.find(i=>i.name.toLowerCase()===n); }
+function minFor(qty,unit){ return unit==='pieces' ? Math.max(1,Math.round(qty*0.25)) : Math.round(qty*0.25*1000)/1000; } // low = last quarter of a normal buy
+function status(it){ return it.qty<=0 ? 'out' : it.qty<=it.min ? 'low' : 'ok'; }
+function toast(msg){ const t=$('toast'); t.textContent=msg; t.classList.add('on'); clearTimeout(toast._t); toast._t=setTimeout(()=>t.classList.remove('on'),1800); }
+
+function buysFor(itemId){ return S.buys.filter(b=>b.itemId===itemId).sort((a,b)=>b.date.localeCompare(a.date)||b.ts-a.ts); }
+function pricedBuys(itemId){ return buysFor(itemId).filter(b=>b.price>0 && b.qty>0); }
+function priceChange(itemId){
+  const p=pricedBuys(itemId); if(p.length<2) return null;
+  const a=unitPrice(p[0]), b=unitPrice(p[1]); if(!b) return null;
+  return (a-b)/b;
+}
+function estPrice(itemId, qty, unit){
+  const p=pricedBuys(itemId)[0]; if(!p) return 0;
+  return Math.round(unitPrice(p)*toBase(qty,unit));
+}
+
+/* ---------- shopping list auto-gen ---------- */
+function addToList(it){
+  if(S.list.some(l=>l.itemId===it.id && !l.checked)) return false;
+  const last=buysFor(it.id)[0];
+  const qty = last ? last.qty : (it.unit==='pieces'?12:it.unit==='g'?500:1);
+  const unit = last ? last.unit : it.unit;
+  S.list.push({id:uid(), itemId:it.id, name:it.name, cat:it.cat, qty, unit, price:estPrice(it.id,qty,unit), checked:false, auto:true});
+  return true;
+}
+function refillList(){
+  let n=0; S.items.forEach(it=>{ if(status(it)!=='ok' && addToList(it)) n++; });
+  return n;
+}
+
+/* ---------- render ---------- */
+function render(){
+  $('hdrDate').textContent = new Date().toLocaleDateString('en-IN',{weekday:'short',day:'numeric',month:'short'});
+  $('nameList').innerHTML = S.items.map(i=>`<option value="${esc(i.name)}">`).join('');
+  const pending=S.list.filter(l=>!l.checked).length;
+  $('listBadge').innerHTML = pending?`<span class="badge">${pending}</span>`:'';
+  renderStock(); renderList(); renderPrices(); renderBudget(); renderPlan();
+}
+
+function renderStock(){
+  const c={ok:0,low:0,out:0}; S.items.forEach(i=>c[status(i)]++);
+  $('stockStats').innerHTML = `
+    <div class="stat"><span class="row"><i class="dot ok"></i>Good</span><b class="num">${c.ok}</b></div>
+    <div class="stat"><span class="row"><i class="dot low"></i>Running low</span><b class="num">${c.low}</b></div>
+    <div class="stat"><span class="row"><i class="dot out"></i>Out</span><b class="num">${c.out}</b></div>`;
+  $('catChips').innerHTML = ['All',...CATS].map(k=>`<button class="chip ${ui.cat===k?'on':''}" data-cat="${esc(k)}">${esc(k)}</button>`).join('');
+  const order={out:0,low:1,ok:2};
+  const list=S.items.filter(i=>ui.cat==='All'||i.cat===ui.cat)
+    .sort((a,b)=>order[status(a)]-order[status(b)]||a.name.localeCompare(b.name));
+  if(!S.items.length){ $('stockList').innerHTML=`<div class="empty">No items yet. Tap <b>+ Add item</b> after your next market trip.</div>`; return; }
+  if(!list.length){ $('stockList').innerHTML=`<div class="empty">Nothing in ${esc(ui.cat)}.</div>`; return; }
+  $('stockList').innerHTML = list.map(it=>{
+    const st=status(it);
+    let exp='';
+    if(it.expiry){ const d=daysTo(it.expiry);
+      exp = d<0?`<span class="tag bad">expired ${fmtDate(it.expiry)}</span>`
+          : d<=3?`<span class="tag warn">expires ${d===0?'today':d===1?'tomorrow':'in '+d+' days'}</span>`
+          : `<span class="tag">exp ${fmtDate(it.expiry)}</span>`; }
+    const label = st==='out'?'Out of stock':st==='low'?'Running low':'';
+    return `<div class="item">
+      <i class="dot ${st}" title="${st}"></i>
+      <div><div class="name">${esc(it.name)}</div>
+        <div class="meta">${esc(it.cat)}${it.bought?' · bought '+fmtDate(it.bought):''} ${label?'· <span style="color:var(--'+(st==='out'?'bad':'warn')+')">'+label+'</span>':''}</div>
+        ${exp?`<div style="margin-top:3px">${exp}</div>`:''}</div>
+      <div class="num" style="text-align:right;font-weight:600">${q(it.qty)} <span class="mute small">${esc(it.unit)}</span></div>
+      <div class="acts">
+        <button class="btn sm" data-act="use" data-id="${it.id}" ${it.qty<=0?'disabled style="opacity:.4"':''}>Used some</button>
+        <button class="btn sm" data-act="finish" data-id="${it.id}" ${it.qty<=0?'disabled style="opacity:.4"':''}>Finished</button>
+        <button class="btn sm" data-act="restock" data-id="${it.id}">Restock</button>
+        <button class="btn sm mute" data-act="edit" data-id="${it.id}" style="margin-left:auto">Edit</button>
+      </div></div>`;
+  }).join('');
+}
+
+function renderList(){
+  const rows=S.list.slice().sort((a,b)=>a.checked-b.checked||CATS.indexOf(a.cat)-CATS.indexOf(b.cat));
+  const est=S.list.reduce((s,l)=>s+(+l.price||0),0);
+  $('listEst').textContent=rs(est);
+  const left=S.budget-monthSpend(today().slice(0,7))-S.list.filter(l=>!l.checked).reduce((s,l)=>s+(+l.price||0),0);
+  $('listAfter').textContent=rs(left); $('listAfter').style.color= left<0?'var(--bad)':'var(--text)';
+  $('listDoneBtn').hidden = !S.list.some(l=>l.checked);
+  if(!rows.length){ $('shopList').innerHTML=`<div class="empty">List is empty. Items that run low or finish are added here automatically.</div>`; return; }
+  $('shopList').innerHTML = rows.map(l=>`
+    <div class="li ${l.checked?'done':''}">
+      <input type="checkbox" data-act="tick" data-id="${l.id}" ${l.checked?'checked':''} aria-label="Bought ${esc(l.name)}">
+      <div><div class="lname">${esc(l.name)}</div><div class="mute small">${q(l.qty)} ${esc(l.unit)} · ${esc(l.cat)}${l.price?'':' · no price yet'}</div></div>
+      <input class="f num price" type="number" inputmode="decimal" min="0" step="any" value="${l.price||''}" placeholder="₹" data-act="lprice" data-id="${l.id}" aria-label="Price">
+      <button class="btn sm mute" data-act="ldel" data-id="${l.id}" aria-label="Remove">✕</button>
+    </div>`).join('');
+}
+
+function renderPrices(){
+  const alerts=S.items.map(it=>({it,ch:priceChange(it.id)})).filter(x=>x.ch!==null && x.ch>0.10);
+  const mSpend=monthSpend(today().slice(0,7));
+  $('priceAlerts').innerHTML = `<div class="row between"><h2 style="margin:0">Price alerts</h2><span class="mute small">This month: <b style="color:var(--text)">${rs(mSpend)}</b></span></div>
+    <div style="margin-top:10px">${alerts.length ? alerts.map(({it,ch})=>{
+      const p=pricedBuys(it.id);
+      return `<div class="alert"><b>${esc(it.name)}</b> is up <b>${Math.round(ch*100)}%</b>: ${rs1(unitPrice(p[1]))} → ${rs1(unitPrice(p[0]))} per ${baseUnit(p[0].unit)}</div>`;}).join('')
+      : `<div class="mute small">No item has gone up more than 10% since its last purchase.</div>`}</div>`;
+  const withBuys=S.items.filter(it=>buysFor(it.id).length)
+    .sort((a,b)=>buysFor(b.id)[0].date.localeCompare(buysFor(a.id)[0].date));
+  if(!withBuys.length){ $('priceList').innerHTML=`<div class="empty">Prices appear here once you log a purchase with a price.</div>`; return; }
+  $('priceList').innerHTML = withBuys.map(it=>{
+    const b=buysFor(it.id).slice(0,3); const ch=priceChange(it.id);
+    const badge = ch===null?'' : ch>0.10?`<span class="tag bad">+${Math.round(ch*100)}%</span>` : ch<-0.001?`<span class="tag good">${Math.round(ch*100)}%</span>` : `<span class="tag">${ch>0?'+':''}${Math.round(ch*100)}%</span>`;
+    return `<div class="pitem"><div class="row between"><b>${esc(it.name)}</b>${badge}</div>
+      <table><tr><th>Date</th><th class="r">Qty</th><th class="r">Paid</th><th class="r">Per ${baseUnit(it.unit)}</th></tr>
+      ${b.map(x=>`<tr><td>${fmtDate(x.date)}</td><td class="r num">${q(x.qty)} ${esc(x.unit)}</td><td class="r num">${x.price?rs(x.price):'–'}</td><td class="r num">${x.price&&x.qty?rs1(unitPrice(x)):'–'}</td></tr>`).join('')}
+      </table></div>`;
+  }).join('');
+}
+
+function monthBuys(m){ return S.buys.filter(b=>b.date.slice(0,7)===m); }
+function monthSpend(m){ return monthBuys(m).reduce((s,b)=>s+(+b.price||0),0); }
+
+function renderBudget(){
+  const m=ui.month, spent=monthSpend(m), left=S.budget-spent, pct=S.budget?Math.min(100,spent/S.budget*100):0;
+  $('monLabel').textContent=monthName(m);
+  $('bBudget').textContent=rs(S.budget); $('bSpent').textContent=rs(spent);
+  $('bLeft').textContent=rs(left); $('bLeft').style.color=left<0?'var(--bad)':'var(--acc)';
+  const bar=$('bBar'); bar.style.width=pct+'%'; bar.style.background= spent>S.budget?'var(--bad)':pct>=80?'var(--warn)':'var(--acc)';
+  $('budgetInput').value=S.budget;
+  const cur=today().slice(0,7);
+  if(m===cur){
+    const d=new Date(), dim=new Date(d.getFullYear(),d.getMonth()+1,0).getDate(), day=d.getDate(), daysLeft=dim-day+1;
+    $('bPace').textContent = left>0 ? `${Math.round(pct)}% used · ${daysLeft} day${daysLeft>1?'s':''} left · about ${rs(left/Math.max(1,Math.ceil(daysLeft/7)))} per remaining week`
+      : `Over budget by ${rs(-left)}.`;
+  } else $('bPace').textContent = `${Math.round(pct)}% of budget used${spent>S.budget?' (over budget)':''}.`;
+  const by={}; CATS.forEach(c=>by[c]=0); monthBuys(m).forEach(b=>by[b.cat]=(by[b.cat]||0)+(+b.price||0));
+  const max=Math.max(...Object.values(by),1);
+  $('catChart').innerHTML = spent ? CATS.map(c=>`<div class="crow"><span>${esc(c)}</span><div class="track"><i style="width:${by[c]/max*100}%;background:${CAT_COLORS[c]}"></i></div><span class="num" style="text-align:right">${rs(by[c])}</span></div>`).join('')
+    : `<div class="empty">No purchases logged in ${monthName(m)}.</div>`;
+  const soon=S.items.filter(i=>i.expiry && i.qty>0 && daysTo(i.expiry)<=3).sort((a,b)=>a.expiry.localeCompare(b.expiry));
+  $('expiryCard').innerHTML = `<h2>Use soon</h2>` + (soon.length ? soon.map(i=>{const d=daysTo(i.expiry);
+    return `<div class="row between" style="padding:6px 0;border-top:1px solid var(--line)"><span>${esc(i.name)} <span class="mute small">${q(i.qty)} ${esc(i.unit)}</span></span><span class="tag ${d<0?'bad':'warn'}">${d<0?'expired':d===0?'today':d===1?'tomorrow':'in '+d+' days'}</span></div>`;}).join('')
+    : `<div class="mute small">Nothing expires in the next 3 days.</div>`);
+}
+
+function planHTML(){
+  let html='', open=false, ul=false;
+  const close=()=>{ if(ul){html+='</ul>';ul=false;} if(open){html+='</div>';open=false;} };
+  S.plan.split('\n').forEach(raw=>{
+    const line=raw.trim(); if(!line) return;
+    if(line.startsWith('#')){ close(); html+=`<div class="meal"><div class="when">${esc(line.replace(/^#+\s*/,''))}</div>`; open=true; }
+    else if(line.startsWith('-')){ if(!open){html+='<div class="meal">';open=true;} if(!ul){html+='<ul>';ul=true;} html+=`<li>${esc(line.slice(1).trim())}</li>`; }
+    else { if(ul){html+='</ul>';ul=false;} if(!open){html+='<div class="meal">';open=true;} html+=`<p>${esc(line)}</p>`; }
+  });
+  close(); return html;
+}
+function renderPlan(){
+  const t=S.targets;
+  const tgt = t ? `<div class="stats" style="margin:4px 0 10px"><div class="stat"><span>Calories</span><b class="num">${t.kcal}</b></div><div class="stat"><span>Protein</span><b class="num">${t.protein} g</b></div><div class="stat"><span>Water</span><b class="num">${t.water} L</b></div></div>` : '';
+  const groc = S.groceries.length ? `<h3>Weekly groceries for this plan</h3><div class="small">${S.groceries.map(g=>`<div class="row between" style="padding:3px 0"><span>${esc(g.name)}</span><span class="num mute">${q(g.qty)} ${esc(g.unit)}</span></div>`).join('')}</div>
+    <button class="btn pri full" data-act="planToList" style="margin-top:10px">Add what I'm missing to shopping list</button>` : '';
+  const h=`<div class="card"><div class="row between wrapf" style="margin-bottom:8px;gap:6px"><h2 style="margin:0">My daily meal plan</h2>
+      <div class="row"><button class="btn sm" data-act="buildPlan">${t?'Rebuild':'Build my plan'}</button><button class="btn sm mute" data-act="editPlan">Edit</button></div></div>
+    ${t?'':'<p class="mute small" style="margin-bottom:8px">This is a sample. Tap <b>Build my plan</b> to get one sized for your weight, height and food preference.</p>'}
+    ${tgt}<div class="plan-body small">${planHTML()}</div>${groc}</div>`;
+  $('v-plan').innerHTML=h; $('planAside').innerHTML=h;
+}
+
+/* ---------- diet plan builder ---------- */
+// per 100 g / 100 ml, or per piece for 'pc'. buy = stock unit for grocery list; g2buy converts daily amount to buy unit.
+const FOODS = {
+  egg:     {name:'Eggs', cat:'Protein', per:'pc', kcal:72,  p:6.3, buy:'pieces', label:'whole egg'},
+  white:   {name:'Eggs', cat:'Protein', per:'pc', kcal:17,  p:3.6, buy:'pieces', label:'egg whites'},
+  chicken: {name:'Chicken breast', cat:'Protein', per:'g', kcal:120, p:23, buy:'kg', label:'chicken breast (raw wt)'},
+  fish:    {name:'Fish (rohu / basa)', cat:'Protein', per:'g', kcal:105, p:19, buy:'kg', label:'fish (raw wt)'},
+  paneer:  {name:'Paneer (low-fat)', cat:'Protein', per:'g', kcal:200, p:20, buy:'kg', label:'low-fat paneer'},
+  soya:    {name:'Soya chunks', cat:'Protein', per:'g', kcal:345, p:52, buy:'kg', label:'soya chunks (dry)'},
+  curd:    {name:'Curd (toned)', cat:'Protein', per:'g', kcal:60,  p:3.5, buy:'kg', label:'curd'},
+  milk:    {name:'Toned milk', cat:'Protein', per:'ml', kcal:58, p:3.2, buy:'litre', label:'toned milk'},
+  dal:     {name:'Moong / toor dal', cat:'Protein', per:'g', kcal:340, p:24, buy:'kg', label:'dal (dry wt)'},
+  oats:    {name:'Rolled oats', cat:'Carbs', per:'g', kcal:380, p:13, buy:'kg', label:'rolled oats'},
+  rice:    {name:'Rice', cat:'Carbs', per:'g', kcal:350, p:7, buy:'kg', label:'rice (raw wt)'},
+  atta:    {name:'Whole wheat atta', cat:'Carbs', per:'g', kcal:340, p:12, buy:'kg', label:'atta'},
+  veg:     {name:'Mixed vegetables', cat:'Vegetables', per:'g', kcal:35, p:2, buy:'kg', label:'sabzi vegetables'},
+  salad:   {name:'Salad veg (cucumber, tomato, onion)', cat:'Vegetables', per:'g', kcal:20, p:1, buy:'kg', label:'salad'},
+  fruit:   {name:'Seasonal fruit', cat:'Fruits', per:'g', kcal:55, p:0.7, buy:'kg', label:'fruit (apple / guava / papaya)'},
+  almond:  {name:'Almonds', cat:'Nuts & Seeds', per:'g', kcal:580, p:21, buy:'kg', label:'almonds'},
+  chana:   {name:'Roasted chana', cat:'Nuts & Seeds', per:'g', kcal:370, p:20, buy:'kg', label:'roasted chana'},
+  chia:    {name:'Chia / flax seeds', cat:'Nuts & Seeds', per:'g', kcal:490, p:17, buy:'kg', label:'chia or flax seeds'},
+  oil:     {name:'Cooking oil', cat:'Others', per:'g', kcal:900, p:0, buy:'litre', label:'oil'},
+};
+const PROTEIN_FOODS = new Set(['egg','white','chicken','fish','paneer','soya','dal','curd']);
+
+function mealTemplate(pref, staple){
+  const main1 = pref==='nonveg'?['chicken',150]:pref==='egg'?['soya',30]:['soya',30];
+  const main2 = pref==='nonveg'?['fish',150]:pref==='egg'?['egg',3]:['paneer',100];
+  const bfProt = pref==='veg'?[['curd',150],['paneer',40]]:[['egg',1],['white',3]];
+  return [
+    {when:'Early morning (6:30)', items:[['almond',10]], notes:['1 glass warm water with lemon']},
+    {when:'Breakfast (8:00)', items:[['oats',40],['milk',150],['chia',5],...bfProt], notes:['Oats cooked in water + milk, no sugar (cinnamon is fine)']},
+    {when:'Mid-morning (11:00)', items:[['fruit',150]], notes:['Green tea, no sugar']},
+    {when:'Lunch (1:30)', items:[['rice',50],['dal',30],main1,['veg',150],['salad',100],['oil',7]], notes:['Fill half the plate with salad + sabzi first']},
+    {when:'Evening (5:00)', items:[['chana',25]], notes:['Tea / black coffee with little milk, no sugar']},
+    {when:'Dinner (8:00)', items:[staple==='rice'?['rice',40]:['atta',40],main2,['veg',200],['curd',100],['oil',7]], notes:['Finish 2-3 hours before bed']},
+  ];
+}
+function foodKcal(k,amt){ const f=FOODS[k]; return f.per==='pc'?f.kcal*amt:f.kcal*amt/100; }
+function foodP(k,amt){ const f=FOODS[k]; return f.per==='pc'?f.p*amt:f.p*amt/100; }
+function roundAmt(k,a){ const f=FOODS[k]; if(f.per==='pc') return Math.max(1,Math.round(a)); if(k==='oil'||k==='almond'||k==='chia') return Math.max(5,Math.round(a/5)*5); return Math.max(10,Math.round(a/10)*10); }
+function fmtAmt(k,a){
+  const f=FOODS[k];
+  if(f.per==='pc') return `${a} ${f.label}`;
+  if(k==='oil') return `${Math.round(a/5)} tsp oil`;
+  if(k==='atta') return `${Math.round(a/25)} phulka (${a} g ${f.label})`;
+  if(k==='rice') return `${a} g ${f.label} (~${(a/50).toFixed(1).replace('.0','')} katori cooked)`;
+  return `${a} ${f.per==='ml'?'ml':'g'} ${f.label}`;
+}
+
+function buildPlan(p){
+  const bmr = 10*p.wt + 6.25*p.ht - 5*p.age + (p.sex==='m'?5:-161);
+  const tdee = bmr*p.act;
+  const floor = p.sex==='m'?1500:1200;
+  const kcal = Math.round(Math.max(floor, tdee*(1-p.pace))/50)*50;
+  const bmi = p.wt/((p.ht/100)**2);
+  const refWt = bmi>27 ? 25*(p.ht/100)**2 : p.wt;          // use a healthy reference weight when overweight
+  // ~1.6 g per kg of (healthy reference or goal) weight, capped at 35% of calories
+  const protein = Math.round(Math.min(1.6*Math.min(refWt, p.goalWt||refWt), kcal*0.35/4)/5)*5;
+  const meals = mealTemplate(p.pref, p.staple);
+  // pass 1: scale protein foods toward the protein target
+  const all = meals.flatMap(m=>m.items);
+  const pNow = all.reduce((s,[k,a])=>s+foodP(k,a),0);
+  const pFoodP = all.filter(([k])=>PROTEIN_FOODS.has(k)).reduce((s,[k,a])=>s+foodP(k,a),0);
+  const pf = Math.min(2.2, Math.max(0.8, (protein-(pNow-pFoodP))/pFoodP));
+  meals.forEach(m=>m.items=m.items.map(([k,a])=>[k, PROTEIN_FOODS.has(k)?roundAmt(k,a*pf):a]));
+  // pass 2: scale everything else to fit the calorie target
+  const kProt = meals.flatMap(m=>m.items).filter(([k])=>PROTEIN_FOODS.has(k)).reduce((s,[k,a])=>s+foodKcal(k,a),0);
+  const kRest = meals.flatMap(m=>m.items).filter(([k])=>!PROTEIN_FOODS.has(k)).reduce((s,[k,a])=>s+foodKcal(k,a),0);
+  const rf = Math.min(1.8, Math.max(0.6, (kcal-kProt)/kRest));
+  meals.forEach(m=>m.items=m.items.map(([k,a])=>[k, PROTEIN_FOODS.has(k)?a:roundAmt(k,a*rf)]));
+  const flat = meals.flatMap(m=>m.items);
+  const totK = Math.round(flat.reduce((s,[k,a])=>s+foodKcal(k,a),0));
+  const totP = Math.round(flat.reduce((s,[k,a])=>s+foodP(k,a),0));
+  const water = Math.round(Math.min(4.5, Math.max(2.5, p.wt*0.035))*10)/10;
+  const steps = p.act<1.5 ? '8,000-10,000' : '7,000-9,000';
+  const weeks = p.goalWt && p.goalWt<p.wt ? Math.ceil((p.wt-p.goalWt)/(p.pace===0.15?0.3:p.pace===0.2?0.5:0.7)) : 0;
+  // text
+  let txt = meals.map(m=>`# ${m.when} · ~${Math.round(m.items.reduce((s,[k,a])=>s+foodKcal(k,a),0))} kcal\n`+
+    m.items.map(([k,a])=>'- '+fmtAmt(k,a)).join('\n')+'\n'+m.notes.map(n=>'- '+n).join('\n')).join('\n\n');
+  txt += `\n\n# Daily targets\n- ~${totK} kcal, ~${totP} g protein (target ${kcal} kcal / ${protein} g)\n- ${water} litres water, ${steps} steps\n- Maintenance is about ${Math.round(tdee/50)*50} kcal, so this is a ~${Math.round(tdee-kcal)} kcal daily deficit`;
+  if(weeks) txt += `\n- Goal ${p.goalWt} kg: roughly ${weeks} weeks at this pace`;
+  if(totP < protein-5) txt += `\n- Protein is ~${protein-totP} g short of target. Close the gap with 1 scoop whey (~24 g) or 100 g extra low-fat paneer / tofu`;
+  txt += `\n\n# Swaps (same protein)\n`+(p.pref==='nonveg'?`- 150 g chicken = 150 g fish = 4 eggs = 100 g low-fat paneer\n`:'')+(p.pref!=='veg'?`- 3 egg whites + 1 egg = 150 g curd + 10 g chia\n`:'')+
+    `- 30 g soya chunks = 80 g low-fat paneer = 1 katori extra dal\n- 1 katori rice = 2 phulka = 40 g oats\n- Fruit: any one apple, guava, orange, 2 slices papaya or 1 small banana (pre-workout)`;
+  txt += `\n\n# Tips\n- Weigh rice, oats and oil for the first 2 weeks, then eyeball\n- Protein in every meal keeps hunger low\n- Weigh yourself 3x a week, same time, and watch the weekly average\n- If weight stalls for 2 weeks, cut 100-150 kcal (less rice/roti) or add 2,000 steps\n- Cheat meal once a week is fine, keep it to one meal\n- This is a general plan, not medical advice. Check with a doctor if you have diabetes, BP, thyroid or kidney issues`;
+  // weekly groceries
+  const daily={};
+  flat.forEach(([k,a])=>{ const f=FOODS[k]; daily[f.name]=daily[f.name]||{name:f.name,cat:f.cat,buy:f.buy,amt:0}; daily[f.name].amt+=a; });
+  const groceries=Object.values(daily).map(g=>{
+    let wk=g.amt*7, qty;
+    if(g.buy==='pieces') qty=Math.ceil(wk/6)*6;                       // eggs come in 6s
+    else qty=Math.ceil((wk/1000)*4)/4;                                 // g/ml → kg/litre, rounded up to 250
+    return {name:g.name, cat:g.cat, qty:Math.max(qty, g.buy==='pieces'?6:0.25), unit:g.buy};
+  });
+  return {text:txt, targets:{kcal, protein, water, totK, totP, bmi:Math.round(bmi*10)/10, tdee:Math.round(tdee)}, groceries};
+}
+
+function readBuild(){
+  return {sex:$('bSex').value, age:+$('bAge').value, wt:+$('bWt').value, ht:+$('bHt').value, goalWt:+$('bGoalWt').value||0,
+          act:+$('bAct').value, pref:$('bPref').value, pace:+$('bPace').value, staple:$('bStaple').value};
+}
+function previewBuild(){
+  const p=readBuild();
+  if(!(p.age && p.wt && p.ht)){ $('bPreview').innerHTML='<div class="mute small">Enter age, weight and height to see your numbers.</div>'; return; }
+  const r=buildPlan(p), t=r.targets;
+  $('bPreview').innerHTML = `<div class="stats" style="margin:0 0 8px"><div class="stat"><span>Calories/day</span><b class="num">${t.kcal}</b></div><div class="stat"><span>Protein/day</span><b class="num">${t.protein} g</b></div><div class="stat"><span>BMI</span><b class="num">${t.bmi}</b></div></div>
+    <div class="mute small">Maintenance ≈ ${Math.round(t.tdee/50)*50} kcal. Plan works out to ~${t.totK} kcal and ~${t.totP} g protein. Weekly groceries: ${r.groceries.length} items. You can edit every line after saving.</div>`;
+}
+function openBuild(){
+  const p=S.profile||{sex:'m',age:'',wt:'',ht:'',goalWt:'',act:1.375,pref:'nonveg',pace:0.2,staple:'roti'};
+  $('bSex').value=p.sex; $('bAge').value=p.age; $('bWt').value=p.wt; $('bHt').value=p.ht; $('bGoalWt').value=p.goalWt||'';
+  $('bAct').value=String(p.act); $('bPref').value=p.pref; $('bPace').value=String(p.pace); $('bStaple').value=p.staple;
+  previewBuild(); $('dBuild').showModal();
+}
+$('fBuild').addEventListener('input',previewBuild);
+$('fBuild').addEventListener('submit',e=>{
+  const p=readBuild(); if(!(p.age&&p.wt&&p.ht)){ e.preventDefault(); return; }
+  if(S.plan!==DEFAULT_PLAN && !confirm('Replace your current written plan with the suggested one?')){ e.preventDefault(); return; }
+  const r=buildPlan(p); S.profile=p; S.plan=r.text; S.targets=r.targets; S.groceries=r.groceries;
+  save(); render(); toast('Plan created: edit anything with Edit');
+});
+
+function planToList(){
+  let n=0;
+  S.groceries.forEach(g=>{
+    const it=findItem(g.name);
+    let have = it ? toBase(it.qty,it.unit) : 0;                         // compare in kg / litre / pieces
+    const need = Math.round((g.qty-have)*100)/100;
+    if(need<=0) return;
+    if(S.list.some(l=>!l.checked && l.name.toLowerCase()===g.name.toLowerCase())) return;
+    const qty = g.unit==='pieces'?Math.ceil(need/6)*6:Math.ceil(need*4)/4;
+    S.list.push({id:uid(),itemId:it?it.id:null,name:g.name,cat:g.cat,qty,unit:g.unit,price:it?estPrice(it.id,qty,g.unit):0,checked:false,auto:true});
+    n++;
+  });
+  save(); render(); toast(n?`Added ${n} item${n>1?'s':''} to shopping list`:'You already have everything for this week');
+}
+
+/* ---------- dialogs ---------- */
+function fillCats(sel){ sel.innerHTML=CATS.map(c=>`<option>${esc(c)}</option>`).join(''); }
+fillCats($('iCat')); fillCats($('lCat'));
+
+function openItem(mode,id){
+  ui.itemMode=mode; ui.itemId=id||null;
+  const it=id?S.items.find(i=>i.id===id):null, f=$('fItem'); f.reset();
+  $('dItemTitle').textContent = mode==='add'?'Add item':mode==='restock'?'Restock '+it.name:'Edit '+it.name;
+  $('iQtyLbl').textContent = mode==='edit'?'Quantity in stock':'Quantity bought';
+  $('iPriceWrap').hidden = mode==='edit'; $('iDateWrap').hidden = mode==='edit';
+  $('iDelete').hidden = mode!=='edit';
+  $('iName').readOnly = mode==='restock';
+  $('iDate').value=today();
+  if(it){ $('iName').value=it.name; $('iCat').value=it.cat; $('iUnit').value=it.unit; $('iMin').value=it.min; $('iExp').value=mode==='edit'?(it.expiry||''):'';
+    if(mode==='edit') $('iQty').value=it.qty;
+    else { const last=buysFor(it.id)[0]; if(last){ $('iQty').value=last.qty; $('iUnit').value=last.unit; } }
+  } else { $('iUnit').value='kg'; $('iMin').value=DEFAULT_MIN.kg; }
+  $('dItem').showModal();
+}
+$('iUnit').addEventListener('change',()=>{ if(ui.itemMode==='add') $('iMin').value=+$('iQty').value?minFor(+$('iQty').value,$('iUnit').value):DEFAULT_MIN[$('iUnit').value]; });
+$('iQty').addEventListener('input',()=>{ if(ui.itemMode==='add' && +$('iQty').value) $('iMin').value=minFor(+$('iQty').value,$('iUnit').value); });
+$('iName').addEventListener('change',()=>{ // typed an existing name in "add" → switch to restock
+  if(ui.itemMode!=='add') return; const it=findItem($('iName').value);
+  if(it){ ui.itemMode='restock'; ui.itemId=it.id; $('dItemTitle').textContent='Restock '+it.name; $('iCat').value=it.cat; $('iUnit').value=it.unit; $('iMin').value=it.min; }
+});
+$('fItem').addEventListener('submit',e=>{
+  const name=$('iName').value.trim(), qty=+$('iQty').value||0, unit=$('iUnit').value, cat=$('iCat').value,
+        price=+$('iPrice').value||0, date=$('iDate').value||today(), expiry=$('iExp').value||'', min=$('iMin').value===''?DEFAULT_MIN[unit]:+$('iMin').value;
+  if(!name){ e.preventDefault(); return; }
+  let it = ui.itemId ? S.items.find(i=>i.id===ui.itemId) : findItem(name);
+  if(ui.itemMode==='edit'){
+    Object.assign(it,{name,cat,unit,qty,min,expiry}); save(); render(); toast('Saved'); return;
+  }
+  if(!it){ it={id:uid(),name,cat,unit,qty:0,min,expiry:'',bought:''}; S.items.push(it); }
+  // convert purchased qty into the item's stock unit when they differ (kg <-> g)
+  let addQty=qty;
+  if(unit!==it.unit){
+    if(it.unit==='kg'&&unit==='g') addQty=qty/1000; else if(it.unit==='g'&&unit==='kg') addQty=qty*1000;
+    else if(it.qty<=0){ it.unit=unit; } // stock empty: just switch unit
+  }
+  it.qty=Math.round((Math.max(0,it.qty)+addQty)*1000)/1000; it.cat=cat; it.min=min; it.bought=date; if(expiry) it.expiry=expiry;
+  const prev = priceChange(it.id);
+  S.buys.push({id:uid(),itemId:it.id,name:it.name,cat,date,qty,unit,price,ts:Date.now()});
+  // bought it, so drop open auto entries for it from the shopping list
+  S.list=S.list.filter(l=>!(l.itemId===it.id && !l.checked));
+  save(); render();
+  const ch=priceChange(it.id);
+  if(price && ch!==null && ch>0.10 && ch!==prev) toast(`${it.name} price up ${Math.round(ch*100)}% vs last time`);
+  else toast(ui.itemMode==='add'?'Added':'Restocked');
+});
+$('iDelete').addEventListener('click',()=>{
+  const it=S.items.find(i=>i.id===ui.itemId); if(!it) return;
+  if(!confirm(`Delete ${it.name}? Its purchase history stays in your monthly spend.`)) return;
+  S.items=S.items.filter(i=>i.id!==it.id); S.list=S.list.filter(l=>l.itemId!==it.id);
+  save(); $('dItem').close(); render(); toast('Deleted');
+});
+
+function openUse(id){
+  const it=S.items.find(i=>i.id===id); ui.useId=id;
+  $('dUseTitle').textContent='Used some '+it.name; $('dUseHave').textContent=`In stock: ${q(it.qty)} ${it.unit}`;
+  $('uLbl').textContent=`Amount used (${it.unit})`;
+  $('uQty').value = it.unit==='pieces'?1:it.unit==='g'?100:it.unit==='kg'?0.25:0.25;
+  $('dUse').showModal(); $('uQty').select();
+}
+$('fUse').addEventListener('submit',()=>{
+  const it=S.items.find(i=>i.id===ui.useId); if(!it) return;
+  const before=status(it); it.qty=Math.max(0,Math.round((it.qty-(+$('uQty').value||0))*1000)/1000);
+  const after=status(it), added = after!=='ok' && addToList(it);
+  save(); render(); toast(added?`${it.name} ${after==='out'?'is out':'running low'}: added to shopping list`:'Updated');
+});
+
+$('fList').addEventListener('submit',e=>{
+  const name=$('lName').value.trim(); if(!name){e.preventDefault();return;}
+  const it=findItem(name), qty=+$('lQty').value||0, unit=$('lUnit').value;
+  let price=+$('lPrice').value||0; if(!price && it) price=estPrice(it.id,qty,unit);
+  S.list.push({id:uid(),itemId:it?it.id:null,name:it?it.name:name,cat:$('lCat').value,qty,unit,price,checked:false,auto:false});
+  save(); render(); toast('Added to list');
+});
+$('lName').addEventListener('change',()=>{
+  const it=findItem($('lName').value); if(!it) return;
+  const last=buysFor(it.id)[0]; $('lCat').value=it.cat; $('lUnit').value=last?last.unit:it.unit;
+  if(!$('lQty').value) $('lQty').value=last?last.qty:1;
+  const p=estPrice(it.id,+$('lQty').value,$('lUnit').value); if(p) $('lPrice').value=p;
+});
+
+$('fPlan').addEventListener('submit',()=>{ S.plan=$('pText').value; save(); renderPlan(); toast('Plan saved'); });
+$('pDefault').addEventListener('click',()=>{ $('pText').value=DEFAULT_PLAN; });
+
+document.querySelectorAll('[data-close]').forEach(b=>b.addEventListener('click',()=>b.closest('dialog').close()));
+
+/* ---------- actions ---------- */
+function setTab(t){
+  ui.tab=t;
+  document.querySelectorAll('section.view').forEach(s=>s.classList.toggle('on',s.id==='v-'+t));
+  document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.tab===t));
+  window.scrollTo(0,0);
+}
+document.getElementById('tabs').addEventListener('click',e=>{ const b=e.target.closest('button[data-tab]'); if(b) setTab(b.dataset.tab); });
+
+document.addEventListener('click',e=>{
+  const chip=e.target.closest('[data-cat]'); if(chip){ ui.cat=chip.dataset.cat; renderStock(); return; }
+  const el=e.target.closest('[data-act]'); if(!el) return;
+  const id=el.dataset.id, act=el.dataset.act;
+  switch(act){
+    case 'add': openItem('add'); break;
+    case 'restock': openItem('restock',id); break;
+    case 'edit': openItem('edit',id); break;
+    case 'use': openUse(id); break;
+    case 'finish': { const it=S.items.find(i=>i.id===id); it.qty=0; const added=addToList(it); save(); render(); toast(`${it.name} finished${added?': added to shopping list':''}`); break; }
+    case 'tick': { const l=S.list.find(x=>x.id===id); l.checked=el.checked; save(); render(); break; }
+    case 'ldel': S.list=S.list.filter(x=>x.id!==id); save(); render(); break;
+    case 'listRefresh': { const n=refillList(); save(); render(); toast(n?`Added ${n} item${n>1?'s':''}`:'Nothing low right now'); break; }
+    case 'listAdd': $('fList').reset(); $('lUnit').value='kg'; $('dList').showModal(); break;
+    case 'listClear': if(S.list.length && confirm('Clear the whole shopping list?')){ S.list=[]; save(); render(); } break;
+    case 'listDone': doneShopping(); break;
+    case 'monPrev': ui.month=shiftMonth(ui.month,-1); renderBudget(); break;
+    case 'monNext': ui.month=shiftMonth(ui.month,1); renderBudget(); break;
+    case 'saveBudget': { const v=+$('budgetInput').value; if(v>=0){ S.budget=v; save(); render(); toast('Budget saved'); } break; }
+    case 'buildPlan': openBuild(); break;
+    case 'planToList': planToList(); break;
+    case 'editPlan': $('pText').value=S.plan; $('dPlan').showModal(); break;
+    case 'export': exportData(); break;
+    case 'import': $('importFile').click(); break;
+    case 'reset': if(confirm('Erase ALL items, prices and lists from this phone? This cannot be undone.')){ S=blank(); save(); render(); toast('All data erased'); } break;
+  }
+});
+document.addEventListener('change',e=>{
+  if(e.target.dataset.act==='lprice'){ const l=S.list.find(x=>x.id===e.target.dataset.id); if(l){ l.price=+e.target.value||0; save(); render(); } }
+});
+
+function doneShopping(){
+  const done=S.list.filter(l=>l.checked); if(!done.length) return;
+  const total=done.reduce((s,l)=>s+(+l.price||0),0);
+  if(!confirm(`Add ${done.length} ticked item${done.length>1?'s':''} to stock and log ${rs(total)} as spent today?`)) return;
+  const d=today();
+  done.forEach(l=>{
+    let it = l.itemId ? S.items.find(i=>i.id===l.itemId) : findItem(l.name);
+    if(!it){ it={id:uid(),name:l.name,cat:l.cat,unit:l.unit,qty:0,min:minFor(l.qty,l.unit),expiry:'',bought:''}; S.items.push(it); }
+    let add=l.qty; if(l.unit!==it.unit){ if(it.unit==='kg'&&l.unit==='g') add/=1000; else if(it.unit==='g'&&l.unit==='kg') add*=1000; else if(it.qty<=0) it.unit=l.unit; }
+    it.qty=Math.round((Math.max(0,it.qty)+add)*1000)/1000; it.bought=d;
+    S.buys.push({id:uid(),itemId:it.id,name:it.name,cat:it.cat,date:d,qty:l.qty,unit:l.unit,price:+l.price||0,ts:Date.now()});
+  });
+  S.list=S.list.filter(l=>!l.checked);
+  save(); render();
+  const up=done.map(l=>findItem(l.name)).filter(it=>it && (priceChange(it.id)||0)>0.10);
+  toast(up.length?`Price up >10%: ${up.map(i=>i.name).join(', ')}`:'Stock updated');
+}
+
+function exportData(){
+  const blob=new Blob([JSON.stringify(S,null,1)],{type:'application/json'});
+  const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=`diet-pantry-backup-${today()}.json`; a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+}
+$('importFile').addEventListener('change',e=>{
+  const f=e.target.files[0]; if(!f) return;
+  f.text().then(t=>{ const d=JSON.parse(t); if(!d||!Array.isArray(d.items)) throw 0;
+    if(!confirm('Replace everything on this phone with the backup?')) return;
+    S=Object.assign(blank(),d); save(); render(); toast('Backup restored');
+  }).catch(()=>alert('That file is not a Diet Pantry backup.')).finally(()=>{e.target.value='';});
+});
+
+/* ---------- boot ---------- */
+render();
+if('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(()=>{});
+</script>
+</body>
+</html>
